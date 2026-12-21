@@ -1,0 +1,6 @@
+{
+  "name": "NeuroRepair",
+  "description": "Enterprise AI Software Engineering & Bug Repair Platform. Understand before modifying, change as little as necessary, verify before accepting.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

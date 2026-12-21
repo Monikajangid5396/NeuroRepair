@@ -1,0 +1,182 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/*
+ * NeuroRepair Enterprise Design System Tokens
+ * Aesthetic: Refined Obsidian / Zinc (Linear / Vercel / GitHub Next precision).
+ * Strict 60-30-10 discipline with razor-thin hairlines and high-contrast typography.
+ * Spacing scale: 4px base | Radius scale: 6px (controls), 10px (surfaces), 12px (dialogs)
+ * Z-index layers: header(30), drawer(50), modal(60), command(70), toast(80)
+ */
+:root {
+  --nr-bg: #fafafa;
+  --nr-bg-subtle: #f4f4f5;
+  --nr-sidebar: #f6f6f7;
+  --nr-surface: #ffffff;
+  --nr-surface-elevated: #ffffff;
+  --nr-surface-hover: #f4f4f5;
+  --nr-border: #e4e4e7;
+  --nr-border-strong: #d4d4d8;
+  --nr-fg: #09090b;
+  --nr-fg-secondary: #3f3f46;
+  --nr-fg-muted: #71717a;
+  --nr-primary-bg: #18181b;
+  --nr-primary-hover: #27272a;
+  --nr-primary-fg: #ffffff;
+  --nr-accent: #2563eb;
+  --nr-accent-hover: #1d4ed8;
+  --nr-accent-subtle: rgba(37, 99, 235, 0.08);
+  --nr-success: #15803d;
+  --nr-success-subtle: rgba(21, 128, 61, 0.09);
+  --nr-warning: #b45309;
+  --nr-warning-subtle: rgba(180, 83, 9, 0.09);
+  --nr-danger: #dc2626;
+  --nr-danger-subtle: rgba(220, 38, 38, 0.09);
+  --nr-info: #0369a1;
+  --nr-info-subtle: rgba(3, 105, 161, 0.09);
+  --nr-surface-sheen: none;
+  --nr-font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --nr-font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --nr-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.dark {
+  --nr-bg: #09090b;
+  --nr-bg-subtle: #111114;
+  --nr-sidebar: #0c0c0f;
+  --nr-surface: #111114;
+  --nr-surface-elevated: #16161a;
+  --nr-surface-hover: #1c1c21;
+  --nr-border: rgba(255, 255, 255, 0.08);
+  --nr-border-strong: rgba(255, 255, 255, 0.14);
+  --nr-fg: #fafafa;
+  --nr-fg-secondary: #d4d4d8;
+  --nr-fg-muted: #8f8f99;
+  --nr-primary-bg: #fafafa;
+  --nr-primary-hover: #e4e4e7;
+  --nr-primary-fg: #09090b;
+  --nr-accent: #60a5fa;
+  --nr-accent-hover: #93c5fd;
+  --nr-accent-subtle: rgba(96, 165, 250, 0.12);
+  --nr-success: #4ade80;
+  --nr-success-subtle: rgba(74, 222, 128, 0.11);
+  --nr-warning: #fbbf24;
+  --nr-warning-subtle: rgba(251, 191, 36, 0.11);
+  --nr-danger: #f87171;
+  --nr-danger-subtle: rgba(248, 113, 113, 0.11);
+  --nr-info: #38bdf8;
+  --nr-info-subtle: rgba(56, 189, 248, 0.11);
+  --nr-surface-sheen: inset 0 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+@theme inline {
+  --font-display: var(--nr-font-display);
+  --font-sans: var(--nr-font-body);
+  --font-mono: var(--nr-font-mono);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  font-family: var(--nr-font-body);
+  background-color: var(--nr-bg);
+  color: var(--nr-fg);
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--nr-font-display);
+}
+
+.font-mono,
+code,
+pre,
+kbd {
+  font-family: var(--nr-font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.nr-panel {
+  background-color: var(--nr-surface);
+  border: 1px solid var(--nr-border);
+  box-shadow: var(--nr-surface-sheen);
+}
+
+.nr-panel-elevated {
+  background-color: var(--nr-surface-elevated);
+  border: 1px solid var(--nr-border-strong);
+  box-shadow: var(--nr-surface-sheen), 0 18px 48px -18px rgba(0, 0, 0, 0.45);
+}
+
+/* Visible accessible focus rings */
+:focus-visible {
+  outline: 2px solid var(--nr-accent);
+  outline-offset: 2px;
+}
+
+/* Subtle refined scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--nr-fg-muted) 25%, transparent);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--nr-fg-muted) 45%, transparent);
+}
+
+/* Command palette (cmdk) styling */
+[cmdk-overlay] {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(4px);
+}
+
+[cmdk-dialog] {
+  position: fixed;
+  top: 13%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: min(640px, calc(100vw - 2rem));
+  border-radius: 12px;
+  border: 1px solid var(--nr-border-strong);
+  background: var(--nr-surface-elevated);
+  color: var(--nr-fg);
+  box-shadow: 0 28px 72px -16px rgba(0, 0, 0, 0.65);
+  overflow: hidden;
+}
+
+[cmdk-item][data-selected="true"] {
+  background: var(--nr-surface-hover);
+  color: var(--nr-fg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
