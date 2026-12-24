@@ -2,6 +2,7 @@ import { useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Check, Copy } from 'lucide-react';
+import { isSafeExternalUrl } from '../../lib/security/sensitiveData';
 
 function CodeBlock({ language, code }: { language: string; code: string }) {
   const [copied, setCopied] = useState(false);
@@ -43,6 +44,38 @@ export function MarkdownContent({ content }: { content: string }) {
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
+          a({ href, children }) {
+            const safe = Boolean(href && isSafeExternalUrl(href));
+            if (!safe) {
+              return <span className="text-[var(--nr-fg-muted)] underline decoration-dotted">{children}</span>;
+            }
+            return (
+              <a href={href} target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            );
+          },
+          table({ children }) {
+            return (
+              <div className="my-3 overflow-x-auto rounded-lg border border-[var(--nr-border)]">
+                <table className="w-full text-xs text-left border-collapse">{children}</table>
+              </div>
+            );
+          },
+          th({ children }) {
+            return (
+              <th className="px-3 py-2 font-semibold bg-[var(--nr-bg-subtle)] border-b border-[var(--nr-border)] text-[var(--nr-fg)]">
+                {children}
+              </th>
+            );
+          },
+          td({ children }) {
+            return (
+              <td className="px-3 py-2 border-b border-[var(--nr-border)]/60 text-[var(--nr-fg-secondary)] align-top">
+                {children}
+              </td>
+            );
+          },
           code({ className, children, ...props }) {
             const match = /language-(\w+)/.exec(className || '');
             const text = String(children).replace(/\n$/, '');

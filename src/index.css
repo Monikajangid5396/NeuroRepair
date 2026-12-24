@@ -35,8 +35,8 @@
   --nr-info: #0369a1;
   --nr-info-subtle: rgba(3, 105, 161, 0.09);
   --nr-surface-sheen: none;
-  --nr-font-display: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
-  --nr-font-body: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --nr-font-display: "Plus Jakarta Sans", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, sans-serif;
+  --nr-font-body: "DM Sans", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, sans-serif;
   --nr-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 

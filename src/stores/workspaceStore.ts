@@ -338,6 +338,20 @@ export const useWorkspaceStore = create<WorkspaceState>()(
     }),
     {
       name: 'neurorepair-workspace-v1',
+      partialize: (state) => ({
+        ...state,
+        conversations: state.conversations.map((conv) => ({
+          ...conv,
+          messages: conv.messages.map((msg) =>
+            msg.attachments?.some((att) => att.previewUrl)
+              ? {
+                  ...msg,
+                  attachments: msg.attachments.map(({ previewUrl: _omit, ...rest }) => rest),
+                }
+              : msg,
+          ),
+        })),
+      }),
     },
   ),
 );

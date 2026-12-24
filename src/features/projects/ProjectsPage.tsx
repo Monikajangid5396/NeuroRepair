@@ -17,6 +17,7 @@ import {
   PermissionNotice,
 } from '../../components/ui/Primitives';
 import { projectSchema, type ProjectFormValues } from '../../schemas/forms';
+import { MOCK_ARTIFACTS } from '../../mocks/mockAdapter';
 import type { ProjectItem } from '../../types/domain';
 
 export function ProjectsPage() {
@@ -227,6 +228,52 @@ export function ProjectsPage() {
           ))}
         </div>
       )}
+
+      {/* Unified Artifacts Library */}
+      <section className="space-y-3 pt-4 border-t border-[var(--nr-border)]">
+        <div>
+          <h2 className="text-base font-semibold text-[var(--nr-fg)]">Artifacts</h2>
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            Repaired archives, generated applications, reports, patches, and sample models.
+          </p>
+        </div>
+        <div className="nr-panel rounded-xl overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--nr-border)] bg-[var(--nr-bg-subtle)] text-[11px] font-medium text-[var(--nr-fg-muted)]">
+                <th className="py-2.5 px-4">Name</th>
+                <th className="py-2.5 px-4">Type</th>
+                <th className="py-2.5 px-4">Version</th>
+                <th className="py-2.5 px-4 text-right">Size</th>
+                <th className="py-2.5 px-4 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--nr-border)] text-xs">
+              {MOCK_ARTIFACTS.map((art) => (
+                <tr key={art.id} className="hover:bg-[var(--nr-surface-hover)]/50">
+                  <td className="py-3 px-4 font-mono text-[var(--nr-fg)]">{art.name}</td>
+                  <td className="py-3 px-4 text-[var(--nr-fg-secondary)] capitalize">
+                    {art.type.replace(/_/g, ' ')}
+                  </td>
+                  <td className="py-3 px-4 font-mono text-[var(--nr-fg-muted)]">{art.version}</td>
+                  <td className="py-3 px-4 text-right tabular-nums text-[var(--nr-fg-muted)]">{art.sizeLabel}</td>
+                  <td className="py-3 px-4 text-right">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toast.info(`Authorized download for ${art.name} requires the backend artifact service.`)
+                      }
+                      className="text-xs font-medium text-[var(--nr-accent)] hover:underline cursor-pointer"
+                    >
+                      Download
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Create project">
         <form onSubmit={handleSubmit(onCreate)} className="space-y-4" noValidate>

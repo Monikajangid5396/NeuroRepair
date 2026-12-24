@@ -194,6 +194,11 @@ export interface ChatAttachment {
   name: string;
   sizeBytes: number;
   contentPreview: string;
+  category?: 'document' | 'archive' | 'dataset' | 'code' | 'image' | 'video' | 'audio' | 'other';
+  mimeType?: string;
+  previewUrl?: string;
+  isLivePhoto?: boolean;
+  durationSec?: number;
 }
 
 export interface ChatMessage {
