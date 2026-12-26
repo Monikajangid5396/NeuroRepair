@@ -34,6 +34,7 @@ import { ContextualWorkspacePanel } from '../workspaces/ContextualWorkspacePanel
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUiStore } from '../../stores/uiStore';
 import { t } from '../../lib/i18n';
+import { streamAssistantChat } from '../../services/api';
 import { detectMessageLanguage } from '../../lib/languageDetect';
 import {
   formatBytes,
@@ -44,7 +45,7 @@ import {
   validateAttachmentFile,
 } from '../../utils/chatHelpers';
 import { redactSensitiveText, scanSensitiveText } from '../../lib/security/sensitiveData';
-import { MOCK_UPLOAD_LIMITS, streamMockConversation } from '../../mocks/mockAdapter';
+import { MOCK_UPLOAD_LIMITS } from '../../mocks/mockAdapter';
 import type { ChatAttachment, ChatMessage } from '../../types/domain';
 
 function readVideoDuration(objectUrl: string): Promise<number | undefined> {
@@ -242,6 +243,7 @@ export function ChatHomePage() {
 
   const handleSend = async (overrideText?: string) => {
     const text = (overrideText ?? draft).trim();
+    console.log('NEUROREPAIR: handleSend called', text);
     if ((!text && attachments.length === 0) || isStreaming) return;
 
     const promptToSend = text || `Please analyze the attached file(s): ${attachments.map((a) => a.name).join(', ')}`;
@@ -296,30 +298,42 @@ export function ChatHomePage() {
       setAutoLocale(detectedLang);
     }
 
-    try {
-      await streamMockConversation({
-        prompt: promptToSend,
-        responseLanguage: responseLanguage === 'auto' ? detectedLang : responseLanguage,
-        hasAttachments: sentAttachments.length > 0,
-        attachmentNames: sentAttachments.map((a) => a.name),
-        signal: controller.signal,
-        onEvent: (event) => {
-          if (event.type === 'status' && event.statusText) {
-            setStreamStatus(event.statusText);
-          } else if (event.type === 'workspace' && event.workspaceKind) {
-            setWorkspacePanel(event.workspaceKind);
-          } else if (event.type === 'delta' && event.text) {
-            accumulated += event.text;
-            if (temporaryChat) {
-              setTempMessages((prev) =>
-                prev.map((m) => (m.id === assistantId ? { ...m, content: accumulated } : m)),
-              );
-            } else {
-              updateMessage(targetConvId, assistantId, { content: accumulated });
-            }
-          }
-        },
-      });
+try {
+  const previousMessages = messages
+    .filter((m) => m.id !== assistantId)
+    .map((m) => ({
+      role: m.role as 'user' | 'assistant',
+      content: m.content,
+    }));
+console.log('NEUROREPAIR: calling streamAssistantChat');
+  await streamAssistantChat({
+    messages: [
+      ...previousMessages,
+      {
+        role: 'user',
+        content: promptToSend,
+      },
+    ],
+    contextText: '',
+    signal: controller.signal,
+    onDelta: (chunk) => {
+      accumulated += chunk;
+
+      if (temporaryChat) {
+        setTempMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantId
+              ? { ...m, content: accumulated }
+              : m,
+          ),
+        );
+      } else {
+        updateMessage(targetConvId, assistantId, {
+          content: accumulated,
+        });
+      }
+    },
+  });
     } catch (err) {
       const cancelled = (err as { name?: string })?.name === 'AbortError';
       const nextContent = cancelled
