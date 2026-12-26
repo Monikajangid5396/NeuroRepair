@@ -133,6 +133,121 @@ async function startServer() {
   const app = express();
   app.use(express.json({ limit: '4mb' }));
 
+  // NEUROREPAIR_LOCAL_PROXY
+  async function forwardLocalRequest(
+    req: Request,
+    res: Response,
+    endpoint: string
+  ) {
+    const allowedHosts = [
+      `localhost:${PORT}`,
+      `127.0.0.1:${PORT}`,
+    ];
+
+    const allowedOrigins = allowedHosts.map(
+      (host) => `http://${host}`
+    );
+
+    const origin = req.get('origin');
+
+    if (
+      !allowedHosts.includes(req.get('host') || '') ||
+      (origin && !allowedOrigins.includes(origin))
+    ) {
+      res.status(403).json({
+        message: 'Local access only.',
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && !req.is('application/json')) {
+      res.status(415).json({
+        message: 'JSON request required.',
+      });
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const timer = setTimeout(
+      () => controller.abort(),
+      180000
+    );
+
+    res.on('close', () => {
+      if (!res.writableEnded) {
+        controller.abort();
+      }
+    });
+
+    try {
+      const upstream = await fetch(
+        `http://127.0.0.1:8000${endpoint}`,
+        {
+          method: req.method,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: req.get('accept') || 'application/json',
+          },
+          body: req.method === 'POST'
+            ? JSON.stringify(req.body)
+            : undefined,
+          signal: controller.signal,
+          redirect: 'error',
+        }
+      );
+
+      res.status(upstream.status);
+
+      res.setHeader(
+        'Content-Type',
+        upstream.headers.get('content-type')
+          || 'application/json'
+      );
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Accel-Buffering', 'no');
+
+      if (!upstream.body) {
+        res.end();
+        return;
+      }
+
+      const { Readable } = await import('node:stream');
+      const { pipeline } = await import('node:stream/promises');
+
+      res.flushHeaders();
+
+      await pipeline(
+        Readable.fromWeb(
+          upstream.body as Parameters<typeof Readable.fromWeb>[0]
+        ),
+        res
+      );
+
+    } catch {
+      if (!res.headersSent && !res.destroyed) {
+        res.status(502).json({
+          message: 'Unable to connect to local AI backend.',
+          error: 'LOCAL_BACKEND_ERROR',
+        });
+      } else if (!res.destroyed) {
+        res.destroy();
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  app.get('/neurorepair-local-api/health', (req, res) =>
+    forwardLocalRequest(req, res, '/health')
+  );
+
+  app.post('/neurorepair-local-api/api/assistant/chat', (req, res) =>
+    forwardLocalRequest(req, res, '/api/assistant/chat')
+  );
+
+
   app.get('/api/health', (_req: Request, res: Response) => {
     const ai = getGeminiClient();
     res.json({

@@ -72,7 +72,7 @@ const API_BASE_URL = 'http://127.0.0.1:8000';
 export async function fetchServerHealth(
   signal?: AbortSignal,
 ): Promise<ServerHealthResponse> {
-  const res = await fetch(`${API_BASE_URL}/health`, { signal });
+  const res = await fetch(`/neurorepair-local-api/health`, { signal });
 
   if (!res.ok) {
     throw new ApiError(
@@ -87,6 +87,9 @@ export async function fetchServerHealth(
 export async function streamAssistantChat(params: {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   contextText?: string;
+  conversationId?: string;
+  temporary?: boolean;
+  onSession?: (id: string) => void;
   signal: AbortSignal;
   onDelta: (text: string) => void;
 }): Promise<void> {
@@ -95,7 +98,7 @@ export async function streamAssistantChat(params: {
   let res: Response;
 
   try {
-    res = await fetch(`${API_BASE_URL}/api/assistant/chat`, {
+    res = await fetch(`/neurorepair-local-api/api/assistant/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -104,6 +107,9 @@ export async function streamAssistantChat(params: {
       body: JSON.stringify({
         messages: params.messages,
         contextText: params.contextText ?? '',
+        useMemory: Boolean(params.onSession),
+        conversationId: params.conversationId,
+        temporary: params.temporary ?? false,
       }),
       signal: params.signal,
     });
@@ -150,6 +156,7 @@ export async function streamAssistantChat(params: {
 
   let buffer = '';
   let receivedResponse = false;
+  let receivedCompletion = false;
 
   const processEvent = (chunk: string) => {
     const trimmed = chunk.trim();
@@ -169,6 +176,7 @@ export async function streamAssistantChat(params: {
 
     let event: {
       type?: string;
+      conversationId?: string;
       text?: string;
       message?: string;
       code?: string;
@@ -184,7 +192,11 @@ export async function streamAssistantChat(params: {
       );
     }
 
-    if (event.type === 'delta' && event.text) {
+    if (event.type === 'session' && event.conversationId) {
+      params.onSession?.(event.conversationId);
+    } else if (event.type === 'completed') {
+      receivedCompletion = true;
+    } else if (event.type === 'delta' && event.text) {
       receivedResponse = true;
       params.onDelta(event.text);
     } else if (event.type === 'error') {
@@ -224,6 +236,14 @@ export async function streamAssistantChat(params: {
     throw error;
   } finally {
     reader.releaseLock();
+  }
+
+  if (params.onSession && !receivedCompletion) {
+    throw new ApiError(
+      'AI response did not complete.',
+      502,
+      'INCOMPLETE_STREAM',
+    );
   }
 
   if (!receivedResponse) {

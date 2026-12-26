@@ -116,6 +116,11 @@ export function ChatHomePage() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const attachMenuRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const memorySessions = useRef<Map<string, string>>(new Map());
+  const temporarySessionKey = useMemo(
+    () => crypto.randomUUID(),
+    [temporaryChat],
+  );
   const messagesScrollRef = useRef<HTMLDivElement>(null);
   const shouldAutoScrollRef = useRef(true);
 
@@ -243,7 +248,6 @@ export function ChatHomePage() {
 
   const handleSend = async (overrideText?: string) => {
     const text = (overrideText ?? draft).trim();
-    console.log('NEUROREPAIR: handleSend called', text);
     if ((!text && attachments.length === 0) || isStreaming) return;
 
     const promptToSend = text || `Please analyze the attached file(s): ${attachments.map((a) => a.name).join(', ')}`;
@@ -263,7 +267,7 @@ export function ChatHomePage() {
       role: 'assistant',
       content: '',
       createdAt: new Date().toISOString(),
-      model: 'mock-adapter',
+      model: 'qwen2.5:7b-instruct-q4_K_M',
     };
 
     let targetConvId = activeConversation?.id ?? '';
@@ -298,6 +302,10 @@ export function ChatHomePage() {
       setAutoLocale(detectedLang);
     }
 
+const sessionKey = temporaryChat
+  ? temporarySessionKey
+  : targetConvId;
+
 try {
   const previousMessages = messages
     .filter((m) => m.id !== assistantId)
@@ -315,6 +323,11 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
       },
     ],
     contextText: '',
+    conversationId: memorySessions.current.get(sessionKey),
+    temporary: temporaryChat,
+    onSession: (id) => {
+      memorySessions.current.set(sessionKey, id);
+    },
     signal: controller.signal,
     onDelta: (chunk) => {
       accumulated += chunk;
@@ -335,6 +348,14 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
     },
   });
     } catch (err) {
+      if (
+        (err as { code?: string })?.code
+          === 'CONVERSATION_EXPIRED'
+      ) {
+        memorySessions.current.delete(sessionKey);
+        toast.error('Conversation expired. Please retry.');
+      }
+
       const cancelled = (err as { name?: string })?.name === 'AbortError';
       const nextContent = cancelled
         ? accumulated || (locale === 'hi' ? 'प्रतिक्रिया रोक दी गई।' : 'Generation stopped.')

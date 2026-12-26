@@ -1,12 +1,14 @@
 
 import json
+from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.schemas.chat import ChatRequest, ChatResponse
-from app.services.ai_engine import generate_response
+from app.services.ai_engine import AIEngineError, generate_response
+from app.services.memory_chat import stream_memory_chat
 
 router = APIRouter(
     prefix="/api",
@@ -22,6 +24,9 @@ class AssistantMessage(BaseModel):
 class AssistantChatRequest(BaseModel):
     messages: list[AssistantMessage]
     contextText: str | None = None
+    useMemory: bool = False
+    conversationId: UUID | None = None
+    temporary: bool = False
 
 
 @router.post("/chat", response_model=ChatResponse)
@@ -33,6 +38,15 @@ async def chat(request: ChatRequest):
             reply=reply,
             status="success"
         )
+
+    except AIEngineError as error:
+        raise HTTPException(
+            status_code=error.status_code,
+            detail={
+                "code": error.code,
+                "message": error.message,
+            },
+        ) from None
 
     except Exception as error:
         raise HTTPException(
@@ -57,6 +71,15 @@ async def assistant_chat(request: AssistantChatRequest):
 
             message = user_messages[-1]
 
+            if request.useMemory:
+                async for event in stream_memory_chat(
+                    message=message,
+                    conversation_id=request.conversationId,
+                    temporary=request.temporary,
+                ):
+                    yield f"data: {json.dumps(event)}\\n\\n"
+                return
+
             reply = await generate_response(message)
 
             # Send response in small chunks
@@ -71,6 +94,15 @@ async def assistant_chat(request: AssistantChatRequest):
                 }
 
                 yield f"data: {json.dumps(event)}\n\n"
+
+        except AIEngineError as error:
+            event = {
+                "type": "error",
+                "message": error.message,
+                "code": error.code,
+            }
+
+            yield f"data: {json.dumps(event)}\n\n"
 
         except Exception:
             event = {
