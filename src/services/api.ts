@@ -1,3 +1,4 @@
+
 export interface ServerHealthResponse {
   status: string;
   geminiConfigured: boolean;
@@ -60,16 +61,26 @@ export class ApiError extends Error {
 
   constructor(message: string, status: number, code = 'API_ERROR') {
     super(message);
+    this.name = 'ApiError';
     this.status = status;
     this.code = code;
   }
 }
 
-export async function fetchServerHealth(signal?: AbortSignal): Promise<ServerHealthResponse> {
-  const res = await fetch('/api/health', { signal });
+const API_BASE_URL = 'http://127.0.0.1:8000';
+
+export async function fetchServerHealth(
+  signal?: AbortSignal,
+): Promise<ServerHealthResponse> {
+  const res = await fetch(`${API_BASE_URL}/health`, { signal });
+
   if (!res.ok) {
-    throw new ApiError('Unable to reach NeuroRepair server health endpoint.', res.status);
+    throw new ApiError(
+      'Unable to reach NeuroRepair backend health endpoint.',
+      res.status,
+    );
   }
+
   return (await res.json()) as ServerHealthResponse;
 }
 
@@ -79,61 +90,162 @@ export async function streamAssistantChat(params: {
   signal: AbortSignal;
   onDelta: (text: string) => void;
 }): Promise<void> {
-  const res = await fetch('/api/assistant/chat', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      messages: params.messages,
-      contextText: params.contextText,
-    }),
-    signal: params.signal,
-  });
+  console.log('[NeuroRepair] Chat API function entered');
+
+  let res: Response;
+
+  try {
+    res = await fetch(`${API_BASE_URL}/api/assistant/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+      },
+      body: JSON.stringify({
+        messages: params.messages,
+        contextText: params.contextText ?? '',
+      }),
+      signal: params.signal,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw error;
+    }
+
+    console.error('[NeuroRepair] Network error:', error);
+
+    throw new ApiError(
+      'Cannot connect to backend. Check that FastAPI is running on port 8000 and CORS is enabled.',
+      0,
+      'NETWORK_ERROR',
+    );
+  }
+
+  console.log('[NeuroRepair] Backend HTTP status:', res.status);
 
   if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
+    const body = (await res.json().catch(() => ({}))) as {
+      message?: string;
+      error?: string;
+      detail?: string;
+    };
+
     throw new ApiError(
-      body.message || 'Assistant request failed.',
+      body.message || body.detail || 'Assistant request failed.',
       res.status,
       body.error || 'ASSISTANT_ERROR',
     );
   }
 
   if (!res.body) {
-    throw new ApiError('Streaming response body unavailable.', 500, 'STREAM_MISSING');
+    throw new ApiError(
+      'Backend returned no streaming response.',
+      500,
+      'STREAM_MISSING',
+    );
   }
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
+
   let buffer = '';
+  let receivedResponse = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
+  const processEvent = (chunk: string) => {
+    const trimmed = chunk.trim();
 
-    const lines = buffer.split('\n\n');
-    buffer = lines.pop() ?? '';
+    if (!trimmed || trimmed.startsWith(':')) return;
 
-    for (const chunk of lines) {
-      const trimmed = chunk.trim();
-      if (!trimmed.startsWith('data:')) continue;
-      const jsonStr = trimmed.slice(5).trim();
-      if (!jsonStr) continue;
-      const event = JSON.parse(jsonStr) as { type: string; text?: string; message?: string; code?: string };
-      if (event.type === 'delta' && event.text) {
-        params.onDelta(event.text);
-      } else if (event.type === 'error') {
-        throw new ApiError(event.message || 'AI streaming failed.', 500, event.code || 'STREAM_ERROR');
+    const dataLines = trimmed
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith('data:'))
+      .map((line) => line.slice(5).trim());
+
+    if (dataLines.length === 0) return;
+
+    const jsonStr = dataLines.join('\n');
+
+    if (!jsonStr || jsonStr === '[DONE]') return;
+
+    let event: {
+      type?: string;
+      text?: string;
+      message?: string;
+      code?: string;
+    };
+
+    try {
+      event = JSON.parse(jsonStr);
+    } catch {
+      throw new ApiError(
+        'Invalid streaming data received from backend.',
+        500,
+        'INVALID_STREAM',
+      );
+    }
+
+    if (event.type === 'delta' && event.text) {
+      receivedResponse = true;
+      params.onDelta(event.text);
+    } else if (event.type === 'error') {
+      throw new ApiError(
+        event.message || 'AI streaming failed.',
+        500,
+        event.code || 'STREAM_ERROR',
+      );
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+
+      if (done) {
+        buffer += decoder.decode();
+
+        if (buffer.trim()) {
+          processEvent(buffer);
+        }
+
+        break;
+      }
+
+      buffer += decoder.decode(value, { stream: true });
+
+      const chunks = buffer.split(/\r?\n\r?\n/);
+      buffer = chunks.pop() ?? '';
+
+      for (const chunk of chunks) {
+        processEvent(chunk);
       }
     }
+  } catch (error) {
+    console.error('[NeuroRepair] Stream reading error:', error);
+    throw error;
+  } finally {
+    reader.releaseLock();
   }
+
+  if (!receivedResponse) {
+    throw new ApiError(
+      'Backend connected, but no assistant response was received.',
+      500,
+      'EMPTY_RESPONSE',
+    );
+  }
+
+  console.log('[NeuroRepair] Assistant response completed');
 }
 
 export async function analyzeBugRepairWithAI(
   payload: BugRepairAnalyzePayload,
   signal?: AbortSignal,
-): Promise<{ analysis: BugRepairAnalyzeResult; source: string; analyzedAt: string }> {
-  const res = await fetch('/api/bug-repair/analyze', {
+): Promise<{
+  analysis: BugRepairAnalyzeResult;
+  source: string;
+  analyzedAt: string;
+}> {
+  const res = await fetch(`${API_BASE_URL}/api/bug-repair/analyze`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -169,7 +281,7 @@ export async function explainCodeWithAI(params: {
   code: string;
   question?: string;
 }): Promise<{ explanation: string; source: string }> {
-  const res = await fetch('/api/engineering/explain', {
+  const res = await fetch(`${API_BASE_URL}/api/engineering/explain`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
@@ -190,5 +302,8 @@ export async function explainCodeWithAI(params: {
     );
   }
 
-  return { explanation: data.explanation, source: data.source || 'gemini-helium' };
+  return {
+    explanation: data.explanation,
+    source: data.source || 'gemini-helium',
+  };
 }
