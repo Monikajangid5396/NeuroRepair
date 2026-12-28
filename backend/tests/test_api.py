@@ -36,3 +36,42 @@ def test_cors_allows_frontend_origin():
 
     assert response.status_code == 200
     assert response.headers["access-control-allow-origin"] == "http://localhost:3000"
+# ==========================================
+# AGENTIC AI API TESTS
+# ==========================================
+
+import pytest
+
+
+def test_agent_chat_endpoint(monkeypatch):
+
+    async def mock_run_agent(message):
+        return "Python syntax is valid."
+
+    monkeypatch.setattr(
+        "app.routes.chat.run_agent",
+        mock_run_agent
+    )
+
+    response = client.post(
+        "/api/agent/chat",
+        json={
+            "message": "Check my Python code"
+        }
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "success"
+    assert response.json()["reply"] == "Python syntax is valid."
+
+
+def test_agent_chat_rejects_empty_message():
+
+    response = client.post(
+        "/api/agent/chat",
+        json={
+            "message": ""
+        }
+    )
+
+    assert response.status_code == 422
