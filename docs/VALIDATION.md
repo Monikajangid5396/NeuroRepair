@@ -89,3 +89,33 @@ or establish complete security or production readiness.
 - Imported repositories remain analysis-only.
 - Patches are not automatically applied.
 - Live cloud inference was not repeated in the final acceptance test.
+
+
+## Bounded Patch Response Recovery
+
+- Maximum two model attempts per patch proposal.
+- Only malformed structured responses qualify for correction.
+- Existing syntax, source scope and size validation remain active.
+- Nine additional regression tests passed.
+- Total automated tests: 451, including 370 core AI engine tests.
+
+### Local Qwen Pilot Evaluation
+
+| Scenario | Input tokens | Output tokens | Wall time (s) | Static result |
+|---|---:|---:|---:|---|
+| Calculator | 172 | 19 | 14.59 | Proposed |
+| Inventory | 179 | 20 | 0.67 | Proposed |
+| Negative stock | 174 | 23 | 1.91 | Proposed |
+| Discount | 187 | 20 | 0.67 | Proposed |
+| Controlled format recovery | 230 | 19 | 0.69 | Proposed |
+
+All four natural responses passed static patch validation.
+One intentionally malformed response was followed by a
+successful real Qwen correction attempt.
+
+All original source files remained unchanged.
+
+The controlled injection is not a naturally occurring
+model failure. These five evaluations do not establish
+statistical accuracy, latency improvement or semantic
+correctness through execution.

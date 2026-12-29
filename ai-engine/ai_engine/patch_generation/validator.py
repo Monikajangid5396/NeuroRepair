@@ -13,6 +13,10 @@ class PatchValidationError(ValueError):
     pass
 
 
+class PatchResponseFormatError(PatchValidationError):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class ValidatedPatch:
 
@@ -63,7 +67,7 @@ def decode_model_response(answer: str) -> str | None:
 
     except ValueError:
 
-        raise PatchValidationError(
+        raise PatchResponseFormatError(
             "Invalid model JSON."
         ) from None
 
@@ -76,7 +80,7 @@ def decode_model_response(answer: str) -> str | None:
 
     if not isinstance(data, dict) or set(data) != {"replacement"}:
 
-        raise PatchValidationError(
+        raise PatchResponseFormatError(
             "Unexpected model response properties."
         )
 
@@ -84,7 +88,7 @@ def decode_model_response(answer: str) -> str | None:
 
     if not isinstance(replacement, str):
 
-        raise PatchValidationError(
+        raise PatchResponseFormatError(
             "Replacement must be a string."
         )
 

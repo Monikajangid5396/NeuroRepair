@@ -197,6 +197,163 @@ class TestPatchAPI(unittest.TestCase):
             64
         )
 
+
+    def model_result(self, answer, done=True, reason="stop"):
+
+        return ChatResult(
+            answer=answer,
+            model="qwen2.5:7b-instruct-q4_K_M",
+            input_tokens=100,
+            output_tokens=20,
+            total_time=1.0,
+            load_time=0.1,
+            generation_time=0.5,
+            done=done,
+            done_reason=reason,
+        )
+
+    def propose_with(self, model, answers):
+
+        model.side_effect = [
+            self.model_result(answer)
+            for answer in answers
+        ]
+
+        response = self.client.post(
+            self.url,
+            headers=self.headers,
+            json=self.report,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.source_path.read_text(), SOURCE)
+
+        return response.json()
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_format_error_corrected(self, model):
+
+        invalid = '{"unexpected":"UNTRUSTED_MODEL_OUTPUT"}'
+
+        result = self.propose_with(
+            model,
+            [invalid, json.dumps({"replacement": REPLACEMENT})],
+        )
+
+        self.assertEqual(result["status"], "proposed")
+        self.assertEqual(model.call_count, 2)
+        self.assertFalse(result["execution_verified"])
+
+        first = model.call_args_list[0].args[0]
+        second = model.call_args_list[1].args[0]
+
+        self.assertEqual(first[-1].content, second[-1].content)
+
+        self.assertNotIn(
+            "UNTRUSTED_MODEL_OUTPUT",
+            str(second),
+        )
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_retry_limit(self, model):
+
+        result = self.propose_with(
+            model,
+            ["not JSON", '{"unknown":true}'],
+        )
+
+        self.assertEqual(result["status"], "rejected")
+        self.assertEqual(model.call_count, 2)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_valid_response_no_retry(self, model):
+
+        result = self.propose_with(
+            model,
+            [json.dumps({"replacement": REPLACEMENT})],
+        )
+
+        self.assertEqual(result["status"], "proposed")
+        self.assertEqual(model.call_count, 1)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_abstention_no_retry(self, model):
+
+        result = self.propose_with(
+            model,
+            ['{"abstain":true}'],
+        )
+
+        self.assertEqual(result["status"], "abstained")
+        self.assertEqual(model.call_count, 1)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_correction_can_abstain(self, model):
+
+        result = self.propose_with(
+            model,
+            ["not JSON", '{"abstain":true}'],
+        )
+
+        self.assertEqual(result["status"], "abstained")
+        self.assertEqual(model.call_count, 2)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_unsafe_patch_no_retry(self, model):
+
+        result = self.propose_with(
+            model,
+            [json.dumps({
+                "replacement": "    return 0\noutside = 1\n"
+            })],
+        )
+
+        self.assertEqual(result["status"], "rejected")
+        self.assertEqual(model.call_count, 1)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_unsafe_corrected_output_rejected(self, model):
+
+        result = self.propose_with(
+            model,
+            [
+                "not JSON",
+                json.dumps({"replacement": "    return (\n"}),
+            ],
+        )
+
+        self.assertEqual(result["status"], "rejected")
+        self.assertEqual(model.call_count, 2)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_oversized_response_no_retry(self, model):
+
+        result = self.propose_with(
+            model,
+            ["x" * 8193],
+        )
+
+        self.assertEqual(result["status"], "rejected")
+        self.assertEqual(model.call_count, 1)
+
+    @patch("ai_engine.providers.ollama.OllamaProvider.chat")
+    def test_incomplete_response_no_retry(self, model):
+
+        model.return_value = self.model_result(
+            "partial", done=False, reason="length"
+        )
+
+        response = self.client.post(
+            self.url,
+            headers=self.headers,
+            json=self.report,
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "rejected")
+        self.assertEqual(model.call_count, 1)
+        self.assertEqual(self.source_path.read_text(), SOURCE)
+
     def test_missing_token(self):
 
         response = self.client.post(

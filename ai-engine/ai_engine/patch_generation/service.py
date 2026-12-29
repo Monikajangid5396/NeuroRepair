@@ -26,6 +26,7 @@ from ai_engine.bug_localization.service import (
 
 from ai_engine.patch_generation.validator import (
     PatchValidationError,
+    PatchResponseFormatError,
     decode_model_response,
     get_body_range,
     validate_patch,
@@ -45,6 +46,17 @@ PATCH_PROMPT = (
     "If the required behavior is unclear, return "
     '{"abstain":true}. '
     "Do not claim the patch has been executed or verified."
+)
+
+
+PATCH_FORMAT_RETRY_PROMPT = (
+    PATCH_PROMPT
+    + " Output format correction: generate a fresh answer. "
+    "Return exactly one JSON object containing only the key "
+    '"replacement" with a JSON string value, '
+    'or exactly {"abstain":true}. '
+    "Escape line breaks and quotes correctly inside the string. "
+    "Do not add explanations, additional properties or prose."
 )
 
 
@@ -248,27 +260,68 @@ class PatchGenerationService:
                 reason="Patch context budget exceeded."
             )
 
-        result = self.provider.chat(messages)
+        for attempt in range(2):
 
-        if not result.done or result.done_reason == "length":
+            result = self.provider.chat(messages)
+
+            if not result.done or result.done_reason == "length":
+
+                return PatchProposal(
+                    status="rejected",
+                    reason="Incomplete model response."
+                )
+
+            try:
+
+                replacement = decode_model_response(result.answer)
+
+            except PatchResponseFormatError as error:
+
+                if attempt == 1:
+
+                    return PatchProposal(
+                        status="rejected",
+                        reason=str(error)
+                    )
+
+                retry_builder = PromptBuilder(
+                    ContextManager(),
+                    PATCH_FORMAT_RETRY_PROMPT
+                )
+
+                try:
+
+                    messages = retry_builder.build(
+                        current_message=payload,
+                        history=()
+                    )
+
+                except ContextBudgetError:
+
+                    return PatchProposal(
+                        status="rejected",
+                        reason="Patch correction context budget exceeded."
+                    )
+
+                continue
+
+            except PatchValidationError as error:
+
+                return PatchProposal(
+                    status="rejected",
+                    reason=str(error)
+                )
+
+            break
+
+        if replacement is None:
 
             return PatchProposal(
-                status="rejected",
-                reason="Incomplete model response."
+                status="abstained",
+                reason="Model requested abstention."
             )
 
         try:
-
-            replacement = decode_model_response(
-                result.answer
-            )
-
-            if replacement is None:
-
-                return PatchProposal(
-                    status="abstained",
-                    reason="Model requested abstention."
-                )
 
             patch = validate_patch(
                 source=source,
