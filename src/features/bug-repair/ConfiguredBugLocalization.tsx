@@ -1,3 +1,4 @@
+import { VerifiedRepairPanel } from './VerifiedRepairPanel';
 import { PatchProposalPanel } from './PatchProposalPanel';
 import type { PatchRequest } from '../../services/patchApi';
 import { useState } from 'react';
@@ -319,7 +320,10 @@ export function ConfiguredBugLocalization() {
           )}
 
           {submittedReport && result.functions.length > 0 && (
-            <PatchProposalPanel report={submittedReport} />
+            <>
+              <PatchProposalPanel report={submittedReport} />
+              <VerifiedRepairPanel report={submittedReport} />
+            </>
           )}
 
           <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-600">

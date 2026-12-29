@@ -247,6 +247,29 @@ async function startServer() {
     forwardLocalRequest(req, res, '/api/assistant/chat')
   );
 
+  app.post('/neurorepair-local-api/api/repository/repair', (req, res) => {
+
+    if (process.env.NEUROREPAIR_ENABLE_EXECUTION !== '1') {
+      res.status(503).json({
+        detail: 'Local execution verification is disabled.',
+      });
+      return;
+    }
+
+    if (
+      !req.get('origin') ||
+      req.get('X-NeuroRepair-Verify') !== '1'
+    ) {
+      res.status(403).json({
+        detail: 'Explicit local verification request required.',
+      });
+      return;
+    }
+
+    return forwardLocalRequest(req, res, '/api/repository/repair');
+
+  });
+
   app.post('/neurorepair-local-api/api/repository/propose-patch', (req, res) =>
     forwardLocalRequest(req, res, '/api/repository/propose-patch')
   );
@@ -511,7 +534,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  app.listen(PORT, '127.0.0.1', () => {
     console.log(`NeuroRepair server listening on http://localhost:${PORT}`);
   });
 }

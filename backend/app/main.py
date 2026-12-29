@@ -52,3 +52,7 @@ app.include_router(localization_router)
 from app.routes.patches import router as patches_router
 
 app.include_router(patches_router)
+
+from app.routes.verified_repair import router as verified_repair_router
+
+app.include_router(verified_repair_router)
