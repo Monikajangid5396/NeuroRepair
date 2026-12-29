@@ -35,6 +35,7 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUiStore } from '../../stores/uiStore';
 import { t } from '../../lib/i18n';
 import { streamAssistantChat } from '../../services/api';
+import type { AssistantProvider } from '../../services/api';
 import { detectMessageLanguage } from '../../lib/languageDetect';
 import {
   formatBytes,
@@ -96,6 +97,8 @@ export function ChatHomePage() {
 
   const [tempMessages, setTempMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [provider, setProvider] =
+    useState<AssistantProvider>('local');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
@@ -250,6 +253,31 @@ export function ChatHomePage() {
     const text = (overrideText ?? draft).trim();
     if ((!text && attachments.length === 0) || isStreaming) return;
 
+    if (provider === 'cloud') {
+
+      if (attachments.length > 0) {
+        toast.error('Remove attachments before using cloud AI.');
+        return;
+      }
+
+      if (!text) {
+        toast.error('Please enter a text prompt.');
+        return;
+      }
+
+      if (scanSensitiveText(text).length > 0) {
+        toast.error('Remove sensitive information before using cloud AI.');
+        return;
+      }
+
+      if (!window.confirm(
+        'Send this current prompt to the external Groq AI service? ' +
+        'Previous conversation history and attachments will not be sent.'
+      )) {
+        return;
+      }
+    }
+
     const promptToSend = text || `Please analyze the attached file(s): ${attachments.map((a) => a.name).join(', ')}`;
     const sentAttachments = [...attachments];
 
@@ -267,7 +295,9 @@ export function ChatHomePage() {
       role: 'assistant',
       content: '',
       createdAt: new Date().toISOString(),
-      model: 'qwen2.5:7b-instruct-q4_K_M',
+      model: provider === 'cloud'
+        ? 'Groq Cloud AI'
+        : 'qwen2.5:7b-instruct-q4_K_M',
     };
 
     let targetConvId = activeConversation?.id ?? '';
@@ -315,6 +345,8 @@ try {
     }));
 console.log('NEUROREPAIR: calling streamAssistantChat');
   await streamAssistantChat({
+    provider,
+    cloudConsent: provider === 'cloud',
     messages: [
       ...previousMessages,
       {
@@ -323,11 +355,15 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
       },
     ],
     contextText: '',
-    conversationId: memorySessions.current.get(sessionKey),
+    conversationId: provider === 'local'
+      ? memorySessions.current.get(sessionKey)
+      : undefined,
     temporary: temporaryChat,
-    onSession: (id) => {
-      memorySessions.current.set(sessionKey, id);
-    },
+    onSession: provider === 'local'
+      ? (id) => {
+          memorySessions.current.set(sessionKey, id);
+        }
+      : undefined,
     signal: controller.signal,
     onDelta: (chunk) => {
       accumulated += chunk;
@@ -360,7 +396,11 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
       const nextContent = cancelled
         ? accumulated || (locale === 'hi' ? 'प्रतिक्रिया रोक दी गई।' : 'Generation stopped.')
         : accumulated;
-      const errMsg = cancelled ? undefined : t(locale, 'error.generic');
+      const errMsg = cancelled
+        ? undefined
+        : provider === 'cloud' && err instanceof Error
+          ? err.message
+          : t(locale, 'error.generic');
       if (temporaryChat) {
         setTempMessages((prev) =>
           prev.map((m) => (m.id === assistantId ? { ...m, content: nextContent, error: errMsg } : m)),
@@ -529,6 +569,42 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
           })}
         </div>
       )}
+
+      <div className="flex flex-wrap items-center gap-2 px-1">
+        <label
+          htmlFor="nr-ai-provider"
+          className="text-xs font-medium text-[var(--nr-fg-secondary)]"
+        >
+          AI Provider
+        </label>
+
+        <select
+          id="nr-ai-provider"
+          value={provider}
+          disabled={isStreaming}
+          onChange={(event) =>
+            setProvider(
+              event.target.value === 'cloud'
+                ? 'cloud'
+                : 'local'
+            )
+          }
+          className="rounded-lg border border-[var(--nr-border)] bg-[var(--nr-surface)] px-3 py-2 text-xs text-[var(--nr-fg)]"
+        >
+          <option value="local">
+            Local AI - Qwen
+          </option>
+          <option value="cloud">
+            Cloud AI - Groq
+          </option>
+        </select>
+
+        <span className="text-xs text-[var(--nr-fg-muted)]">
+          {provider === 'local'
+            ? 'Local model with conversation memory'
+            : 'Current prompt only - external service, consent required'}
+        </span>
+      </div>
 
       {/* Main Composer Surface */}
       <form

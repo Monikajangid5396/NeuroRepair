@@ -84,7 +84,11 @@ export async function fetchServerHealth(
   return (await res.json()) as ServerHealthResponse;
 }
 
+export type AssistantProvider = 'local' | 'cloud';
+
 export async function streamAssistantChat(params: {
+  provider?: AssistantProvider;
+  cloudConsent?: boolean;
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   contextText?: string;
   conversationId?: string;
@@ -95,22 +99,54 @@ export async function streamAssistantChat(params: {
 }): Promise<void> {
   console.log('[NeuroRepair] Chat API function entered');
 
-  let res: Response;
+  const cloud = params.provider === 'cloud';
 
-  try {
-    res = await fetch(`/neurorepair-local-api/api/assistant/chat`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'text/event-stream',
-      },
-      body: JSON.stringify({
+  if (cloud && params.cloudConsent !== true) {
+    throw new ApiError(
+      'Explicit cloud consent is required.',
+      403,
+      'CLOUD_CONSENT_REQUIRED',
+    );
+  }
+
+  const latest = params.messages.at(-1);
+
+  if (cloud && (
+    latest?.role !== 'user' ||
+    !latest.content.trim()
+  )) {
+    throw new ApiError(
+      'Please provide a user message.',
+      422,
+      'INVALID_MESSAGE',
+    );
+  }
+
+  const endpoint = cloud
+    ? '/neurorepair-local-api/api/cloud/assistant/chat'
+    : '/neurorepair-local-api/api/assistant/chat';
+
+  const payload = cloud
+    ? { messages: [latest] }
+    : {
         messages: params.messages,
         contextText: params.contextText ?? '',
         useMemory: Boolean(params.onSession),
         conversationId: params.conversationId,
         temporary: params.temporary ?? false,
-      }),
+      };
+
+  let res: Response;
+
+  try {
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...(cloud ? { 'X-NeuroRepair-Cloud': '1' } : {}),
+      },
+      body: JSON.stringify(payload),
       signal: params.signal,
     });
   } catch (error) {
@@ -133,13 +169,21 @@ export async function streamAssistantChat(params: {
     const body = (await res.json().catch(() => ({}))) as {
       message?: string;
       error?: string;
-      detail?: string;
+      detail?: string | { message?: string; code?: string };
     };
 
+    const detail = typeof body.detail === 'string'
+      ? body.detail
+      : body.detail?.message;
+
+    const code = typeof body.detail === 'object'
+      ? body.detail?.code
+      : undefined;
+
     throw new ApiError(
-      body.message || body.detail || 'Assistant request failed.',
+      body.message || detail || 'Assistant request failed.',
       res.status,
-      body.error || 'ASSISTANT_ERROR',
+      body.error || code || 'ASSISTANT_ERROR',
     );
   }
 
@@ -192,9 +236,9 @@ export async function streamAssistantChat(params: {
       );
     }
 
-    if (event.type === 'session' && event.conversationId) {
+    if (!cloud && event.type === 'session' && event.conversationId) {
       params.onSession?.(event.conversationId);
-    } else if (event.type === 'completed') {
+    } else if (event.type === (cloud ? 'done' : 'completed')) {
       receivedCompletion = true;
     } else if (event.type === 'delta' && event.text) {
       receivedResponse = true;
@@ -238,7 +282,7 @@ export async function streamAssistantChat(params: {
     reader.releaseLock();
   }
 
-  if (params.onSession && !receivedCompletion) {
+  if ((cloud || params.onSession) && !receivedCompletion) {
     throw new ApiError(
       'AI response did not complete.',
       502,

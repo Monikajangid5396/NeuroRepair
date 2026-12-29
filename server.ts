@@ -188,6 +188,9 @@ async function startServer() {
           headers: {
             'Content-Type': 'application/json',
             Accept: req.get('accept') || 'application/json',
+            ...(endpoint === '/api/cloud/assistant/chat'
+              ? { 'X-NeuroRepair-Cloud': '1' }
+              : {}),
           },
           body: req.method === 'POST'
             ? JSON.stringify(req.body)
@@ -246,6 +249,35 @@ async function startServer() {
   app.post('/neurorepair-local-api/api/assistant/chat', (req, res) =>
     forwardLocalRequest(req, res, '/api/assistant/chat')
   );
+
+  app.post('/neurorepair-local-api/api/cloud/assistant/chat', (req, res) => {
+
+    if (process.env.NEUROREPAIR_ENABLE_CLOUD !== '1') {
+      res.status(503).json({
+        error: 'CLOUD_DISABLED',
+        message: 'Cloud AI is disabled in local configuration.',
+      });
+      return;
+    }
+
+    if (
+      !req.get('origin') ||
+      req.get('X-NeuroRepair-Cloud') !== '1'
+    ) {
+      res.status(403).json({
+        error: 'CLOUD_CONSENT_REQUIRED',
+        message: 'Explicit cloud consent is required.',
+      });
+      return;
+    }
+
+    return forwardLocalRequest(
+      req,
+      res,
+      '/api/cloud/assistant/chat'
+    );
+
+  });
 
   app.post('/neurorepair-local-api/api/repository/repair', (req, res) => {
 
