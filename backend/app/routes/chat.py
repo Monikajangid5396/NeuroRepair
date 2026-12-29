@@ -122,3 +122,294 @@ async def assistant_chat(request: AssistantChatRequest):
             "X-Accel-Buffering": "no"
         }
     )
+
+
+# Optional cloud functionality.
+# Existing local chat and memory routes remain unchanged.
+
+import os
+
+from typing import Literal
+from fastapi import Depends, Header
+
+
+def require_cloud_permission(
+    consent: str | None = Header(
+        default=None,
+        alias="X-NeuroRepair-Cloud",
+    ),
+):
+
+    if os.getenv("NEUROREPAIR_ENABLE_CLOUD") != "1":
+
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": "CLOUD_DISABLED",
+                "message": "Cloud AI is disabled.",
+            },
+        )
+
+    if consent != "1":
+
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "CLOUD_CONSENT_REQUIRED",
+                "message": "Explicit cloud consent is required.",
+            },
+        )
+
+
+class AgentChatRequest(BaseModel):
+
+    message: str = Field(
+        min_length=1,
+        max_length=20000,
+    )
+
+
+class DebugRequest(BaseModel):
+
+    language: str = Field(
+        default="python",
+        min_length=1,
+        max_length=50,
+    )
+
+    code: str = Field(
+        min_length=1,
+        max_length=20000,
+    )
+
+    error_message: str = Field(
+        default="",
+        max_length=10000,
+    )
+
+
+class CloudMessage(BaseModel):
+
+    role: Literal["user", "assistant"]
+
+    content: str = Field(
+        min_length=1,
+        max_length=20000,
+    )
+
+
+class CloudAssistantRequest(BaseModel):
+
+    messages: list[CloudMessage] = Field(
+        min_length=1,
+        max_length=21,
+    )
+
+    contextText: str | None = Field(
+        default=None,
+        max_length=20000,
+    )
+
+
+async def run_agent(message: str):
+
+    from app.services.agent_engine import (
+        run_agent as cloud_agent,
+    )
+
+    return await cloud_agent(message)
+
+
+async def analyze_code(
+    language: str,
+    code: str,
+    error_message: str,
+):
+
+    from app.services.cloud_ai import (
+        analyze_code as cloud_analysis,
+    )
+
+    return await cloud_analysis(
+        language=language,
+        code=code,
+        error_message=error_message,
+    )
+
+
+async def cloud_generate_response(message: str):
+
+    from app.services.cloud_ai import (
+        generate_response as cloud_generate,
+    )
+
+    return await cloud_generate(message)
+
+
+async def cloud_stream_response(**kwargs):
+
+    from app.services.cloud_ai import stream_response
+
+    async for chunk in stream_response(**kwargs):
+
+        yield chunk
+
+
+def cloud_failure():
+
+    return HTTPException(
+        status_code=502,
+        detail={
+            "code": "CLOUD_AI_FAILED",
+            "message": "Unable to complete the cloud AI request.",
+        },
+    )
+
+
+@router.post(
+    "/cloud/chat",
+    dependencies=[Depends(require_cloud_permission)],
+)
+async def cloud_chat(request: AgentChatRequest):
+
+    if not request.message.strip():
+
+        raise HTTPException(
+            status_code=422,
+            detail="Message cannot be blank.",
+        )
+
+    try:
+
+        reply = await cloud_generate_response(
+            request.message,
+        )
+
+        return {
+            "status": "success",
+            "reply": reply,
+            "provider": "groq",
+        }
+
+    except Exception:
+
+        raise cloud_failure() from None
+
+
+@router.post(
+    "/cloud/assistant/chat",
+    dependencies=[Depends(require_cloud_permission)],
+)
+async def cloud_assistant_chat(
+    request: CloudAssistantRequest,
+):
+
+    latest = request.messages[-1]
+
+    if latest.role != "user" or not latest.content.strip():
+
+        raise HTTPException(
+            status_code=422,
+            detail="A final user message is required.",
+        )
+
+    async def generate_events():
+
+        try:
+
+            async for chunk in cloud_stream_response(
+                message=latest.content,
+                conversation_history=[
+                    item.model_dump()
+                    for item in request.messages[:-1]
+                ],
+                context_text=request.contextText,
+            ):
+
+                event = {
+                    "type": "delta",
+                    "text": chunk,
+                }
+
+                yield f"data: {json.dumps(event)}\n\n"
+
+            done = {"type": "done"}
+
+            yield f"data: {json.dumps(done)}\n\n"
+
+        except Exception:
+
+            event = {
+                "type": "error",
+                "code": "CLOUD_AI_FAILED",
+                "message": "Cloud streaming failed.",
+            }
+
+            yield f"data: {json.dumps(event)}\n\n"
+
+    return StreamingResponse(
+        generate_events(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-store",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+@router.post(
+    "/agent/chat",
+    dependencies=[Depends(require_cloud_permission)],
+)
+async def agent_chat(request: AgentChatRequest):
+
+    if not request.message.strip():
+
+        raise HTTPException(
+            status_code=422,
+            detail="Message cannot be blank.",
+        )
+
+    try:
+
+        reply = await run_agent(request.message)
+
+        return {
+            "status": "success",
+            "reply": reply,
+        }
+
+    except Exception:
+
+        raise cloud_failure() from None
+
+
+@router.post(
+    "/debug",
+    dependencies=[Depends(require_cloud_permission)],
+)
+async def debug_code(request: DebugRequest):
+
+    if not request.code.strip():
+
+        raise HTTPException(
+            status_code=422,
+            detail="Source code cannot be blank.",
+        )
+
+    try:
+
+        analysis = await analyze_code(
+            language=request.language,
+            code=request.code,
+            error_message=request.error_message,
+        )
+
+        return {
+            "status": "success",
+            "analysis": analysis,
+        }
+
+    except Exception:
+
+        raise cloud_failure() from None
