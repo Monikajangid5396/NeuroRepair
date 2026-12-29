@@ -12,7 +12,7 @@
 
 ## Clone Repository
 
-    git clone -b feature/team-integration https://github.com/Monikajangid5396/NeuroRepair.git
+    git clone https://github.com/Monikajangid5396/NeuroRepair.git
     cd NeuroRepair
 
 ## Python Setup

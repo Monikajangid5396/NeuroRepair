@@ -29,6 +29,10 @@ class AssistantChatRequest(BaseModel):
     temporary: bool = False
 
 
+# ==========================================
+# NORMAL AI CHAT API
+# ==========================================
+
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
     try:
@@ -94,6 +98,8 @@ async def assistant_chat(request: AssistantChatRequest):
                 }
 
                 yield f"data: {json.dumps(event)}\n\n"
+
+            yield f"data: {json.dumps({'type': 'done'})}\n\n"
 
         except AIEngineError as error:
             event = {
@@ -214,10 +220,25 @@ class CloudAssistantRequest(BaseModel):
 async def run_agent(message: str):
 
     from app.services.agent_engine import (
+        AgentUnavailableError,
+        AgentExecutionError,
         run_agent as cloud_agent,
     )
 
-    return await cloud_agent(message)
+    try:
+        return await cloud_agent(message)
+
+    except AgentUnavailableError:
+        raise HTTPException(
+            status_code=503,
+            detail="AI service is currently unavailable.",
+        ) from None
+
+    except AgentExecutionError:
+        raise HTTPException(
+            status_code=500,
+            detail="Agent execution failed. Check backend logs.",
+        ) from None
 
 
 async def analyze_code(
@@ -378,6 +399,9 @@ async def agent_chat(request: AgentChatRequest):
             "status": "success",
             "reply": reply,
         }
+
+    except HTTPException:
+        raise
 
     except Exception:
 
