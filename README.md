@@ -81,3 +81,12 @@ src/
 ## Mock Development Mode & Limitations
 
 This phase delivers the **frontend only** via an isolated mock adapter (`src/mocks/mockAdapter.ts`). Real FastAPI backend, database persistence, authentication/MFA, OAuth integrations, speech-to-text transcription, PDF OCR/parsing, live ZIP sandbox execution, and real ML training jobs are not implemented here and must be provided by backend engineers. Do not submit real passwords, API keys, private keys, or confidential data during mock preview mode.
+
+## Developer Documentation
+
+- [Local Installation and Setup](docs/LOCAL_SETUP.md)
+- [Development Validation Report](docs/VALIDATION.md)
+
+NeuroRepair supports local-first AI processing, optional cloud AI,
+repository intelligence, constrained patch generation and
+execution-verified repair.
