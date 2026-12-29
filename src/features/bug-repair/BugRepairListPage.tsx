@@ -1,3 +1,4 @@
+import { ConfiguredBugLocalization } from './ConfiguredBugLocalization';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Search, Wrench } from 'lucide-react';
@@ -108,6 +109,8 @@ export function BugRepairListPage() {
           </div>
         ))}
       </div>
+
+      {canCreateRepair && <ConfiguredBugLocalization />}
 
       {/* Metrics */}
       <div className="nr-panel rounded-xl overflow-hidden">

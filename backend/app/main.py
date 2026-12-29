@@ -44,3 +44,7 @@ async def health_check():
 
 app.include_router(chat_router)
 app.include_router(repositories_router)
+
+from app.routes.localization import router as localization_router
+
+app.include_router(localization_router)
