@@ -1,3 +1,5 @@
+import { PatchProposalPanel } from './PatchProposalPanel';
+import type { PatchRequest } from '../../services/patchApi';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
@@ -19,6 +21,9 @@ export function ConfiguredBugLocalization() {
   const [traceback, setTraceback] = useState('');
   const [explain, setExplain] = useState(true);
 
+  const [submittedReport, setSubmittedReport] =
+    useState<PatchRequest | null>(null);
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -36,6 +41,7 @@ export function ConfiguredBugLocalization() {
     setLoading(true);
     setError('');
     setResult(null);
+    setSubmittedReport(null);
 
     try {
 
@@ -44,6 +50,13 @@ export function ConfiguredBugLocalization() {
         description: description.trim(),
         traceback: traceback.trim() || undefined,
         explain,
+      });
+
+      setSubmittedReport({
+        title: title.trim(),
+        description: description.trim(),
+        traceback: traceback.trim() || undefined,
+        language: 'python',
       });
 
       setResult(response);
@@ -303,6 +316,10 @@ export function ConfiguredBugLocalization() {
 
             </div>
 
+          )}
+
+          {submittedReport && result.functions.length > 0 && (
+            <PatchProposalPanel report={submittedReport} />
           )}
 
           <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-600">

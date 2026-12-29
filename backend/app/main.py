@@ -48,3 +48,7 @@ app.include_router(repositories_router)
 from app.routes.localization import router as localization_router
 
 app.include_router(localization_router)
+
+from app.routes.patches import router as patches_router
+
+app.include_router(patches_router)
