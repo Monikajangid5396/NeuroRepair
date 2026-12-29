@@ -76,9 +76,9 @@ Never commit API keys.
 
 - 370 AI engine tests passed.
 - 59 backend tests passed.
-- 15 frontend service tests passed.
+- 24 frontend service tests passed.
 - 7 repository import tests passed.
-- Total: 451 automated tests passed.
+- Total: 460 automated tests passed.
 - Real local AI streaming and memory verified.
 - Real Groq streaming verified.
 - Agent API response verified.

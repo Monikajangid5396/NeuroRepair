@@ -35,6 +35,11 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUiStore } from '../../stores/uiStore';
 import { t } from '../../lib/i18n';
 import { streamAssistantChat } from '../../services/api';
+import {
+  requestRepositoryChat,
+  generalChatHistory,
+  MAX_REPOSITORY_QUESTION_LENGTH,
+} from '../../services/repositoryChat';
 import type { AssistantProvider } from '../../services/api';
 import { detectMessageLanguage } from '../../lib/languageDetect';
 import {
@@ -47,7 +52,7 @@ import {
 } from '../../utils/chatHelpers';
 import { redactSensitiveText, scanSensitiveText } from '../../lib/security/sensitiveData';
 import { MOCK_UPLOAD_LIMITS } from '../../mocks/mockAdapter';
-import type { ChatAttachment, ChatMessage } from '../../types/domain';
+import type { ChatAttachment, ChatMessage, ChatMode } from '../../types/domain';
 
 function readVideoDuration(objectUrl: string): Promise<number | undefined> {
   return new Promise((resolve) => {
@@ -97,6 +102,7 @@ export function ChatHomePage() {
 
   const [tempMessages, setTempMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [chatMode, setChatMode] = useState<ChatMode>('general');
   const [provider, setProvider] =
     useState<AssistantProvider>('local');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -311,11 +317,24 @@ export function ChatHomePage() {
     setAttachments((prev) => prev.filter((x) => !(x.name === att.name && x.previewUrl === att.previewUrl)));
   };
 
-  const handleSend = async (overrideText?: string) => {
+  const handleSend = async (
+    overrideText?: string,
+    overrideMode?: ChatMode,
+  ) => {
     const text = (overrideText ?? draft).trim();
     if ((!text && attachments.length === 0) || isStreaming) return;
 
-    if (provider === 'cloud') {
+    const requestMode = overrideMode ?? chatMode;
+    const requestProvider = requestMode === 'repository' ? 'local' : provider;
+
+    if (requestMode === 'repository') {
+      if (!text || text.length > MAX_REPOSITORY_QUESTION_LENGTH) {
+        toast.error('Repository questions must contain 1–1000 characters.');
+        return;
+      }
+    }
+
+    if (requestProvider === 'cloud') {
 
       if (attachments.length > 0) {
         toast.error('Remove attachments before using cloud AI.');
@@ -347,12 +366,19 @@ export function ChatHomePage() {
       return;
     }
 
+    setChatMode(requestMode);
+
+    if (requestMode === 'repository') {
+      setProvider('local');
+    }
+
     const promptToSend = text;
     const sentAttachments = [...attachments];
 
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       role: 'user',
+      chatMode: requestMode,
       content: promptToSend,
       createdAt: new Date().toISOString(),
       attachments: sentAttachments.length ? sentAttachments : undefined,
@@ -362,9 +388,12 @@ export function ChatHomePage() {
     const placeholderMsg: ChatMessage = {
       id: assistantId,
       role: 'assistant',
+      chatMode: requestMode,
       content: '',
       createdAt: new Date().toISOString(),
-      model: provider === 'cloud'
+      model: requestMode === 'repository'
+        ? 'Local repository analysis'
+        : requestProvider === 'cloud'
         ? 'Groq Cloud AI'
         : 'qwen2.5:7b-instruct-q4_K_M',
     };
@@ -376,7 +405,7 @@ export function ChatHomePage() {
       if (!targetConvId) {
         targetConvId = createConversation(
           promptToSend.slice(0, 48) + (promptToSend.length > 48 ? '...' : ''),
-          'General',
+          requestMode === 'repository' ? 'Engineering' : 'General',
         );
         navigate(`/?c=${encodeURIComponent(targetConvId)}`, { replace: true });
       }
@@ -387,7 +416,11 @@ export function ChatHomePage() {
     setDraft('');
     setAttachments([]);
     setIsStreaming(true);
-    setStreamStatus('Connecting...');
+    setStreamStatus(
+      requestMode === 'repository'
+        ? 'Analyzing configured repository...'
+        : 'Connecting...'
+    );
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -406,52 +439,56 @@ const sessionKey = temporaryChat
   : targetConvId;
 
 try {
-  const previousMessages = messages
-    .filter((m) => m.id !== assistantId)
-    .map((m) => ({
-      role: m.role as 'user' | 'assistant',
-      content: m.content,
-    }));
-console.log('NEUROREPAIR: calling streamAssistantChat');
-  await streamAssistantChat({
-    provider,
-    cloudConsent: provider === 'cloud',
-    messages: [
-      ...previousMessages,
-      {
-        role: 'user',
-        content: promptToSend,
-      },
-    ],
-    contextText: '',
-    conversationId: provider === 'local'
-      ? memorySessions.current.get(sessionKey)
-      : undefined,
-    temporary: temporaryChat,
-    onSession: provider === 'local'
-      ? (id) => {
-          memorySessions.current.set(sessionKey, id);
-        }
-      : undefined,
-    signal: controller.signal,
-    onDelta: (chunk) => {
-      accumulated += chunk;
+  const appendChunk = (chunk: string) => {
+    accumulated += chunk;
 
-      if (temporaryChat) {
-        setTempMessages((prev) =>
-          prev.map((m) =>
-            m.id === assistantId
-              ? { ...m, content: accumulated }
-              : m,
-          ),
-        );
-      } else {
-        updateMessage(targetConvId, assistantId, {
-          content: accumulated,
-        });
-      }
-    },
-  });
+    if (temporaryChat) {
+      setTempMessages(prev =>
+        prev.map(m =>
+          m.id === assistantId ? { ...m, content: accumulated } : m
+        )
+      );
+    } else {
+      updateMessage(targetConvId, assistantId, {
+        content: accumulated,
+      });
+    }
+  };
+
+  if (requestMode === 'repository') {
+
+    const answer = await requestRepositoryChat(
+      promptToSend,
+      controller.signal,
+    );
+
+    appendChunk(answer);
+
+  } else {
+
+    const previousMessages = generalChatHistory(
+      messages.filter(m => m.id !== assistantId)
+    );
+
+    await streamAssistantChat({
+      provider: requestProvider,
+      cloudConsent: requestProvider === 'cloud',
+      messages: [
+        ...previousMessages,
+        { role: 'user', content: promptToSend },
+      ],
+      contextText: '',
+      conversationId: requestProvider === 'local'
+        ? memorySessions.current.get(sessionKey)
+        : undefined,
+      temporary: temporaryChat,
+      onSession: requestProvider === 'local'
+        ? id => memorySessions.current.set(sessionKey, id)
+        : undefined,
+      signal: controller.signal,
+      onDelta: appendChunk,
+    });
+  }
     } catch (err) {
       if (
         (err as { code?: string })?.code
@@ -467,7 +504,10 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
         : accumulated;
       const errMsg = cancelled
         ? undefined
-        : provider === 'cloud' && err instanceof Error
+        : (
+            requestMode === 'repository' ||
+            requestProvider === 'cloud'
+          ) && err instanceof Error
           ? err.message
           : t(locale, 'error.generic');
       if (temporaryChat) {
@@ -490,10 +530,17 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
     setTimeout(() => setCopiedId(null), 1500);
   };
 
-  const handleRegenerate = () => {
+  const handleRegenerate = (assistantId: string) => {
     if (isStreaming) return;
-    const lastUser = [...messages].reverse().find((m) => m.role === 'user');
-    if (lastUser) void handleSend(lastUser.content);
+    const index = messages.findIndex(m => m.id === assistantId);
+    if (index < 0) return;
+
+    const lastUser = messages.slice(0, index)
+      .reverse().find(m => m.role === 'user');
+
+    if (lastUser) {
+      void handleSend(lastUser.content, lastUser.chatMode ?? 'general');
+    }
   };
 
   const suggestions = [
@@ -644,20 +691,18 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
           htmlFor="nr-ai-provider"
           className="text-xs font-medium text-[var(--nr-fg-secondary)]"
         >
-          AI Provider
+          Chat mode / AI provider
         </label>
 
         <select
           id="nr-ai-provider"
-          value={provider}
+          value={chatMode === 'repository' ? 'repository' : provider}
           disabled={isStreaming}
-          onChange={(event) =>
-            setProvider(
-              event.target.value === 'cloud'
-                ? 'cloud'
-                : 'local'
-            )
-          }
+          onChange={(event) => {
+            const value = event.target.value;
+            setChatMode(value === 'repository' ? 'repository' : 'general');
+            setProvider(value === 'cloud' ? 'cloud' : 'local');
+          }}
           className="rounded-lg border border-[var(--nr-border)] bg-[var(--nr-surface)] px-3 py-2 text-xs text-[var(--nr-fg)]"
         >
           <option value="local">
@@ -666,10 +711,15 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
           <option value="cloud">
             Cloud AI - Groq
           </option>
+          <option value="repository">
+            Repository Chat - Local
+          </option>
         </select>
 
         <span className="text-xs text-[var(--nr-fg-muted)]">
-          {provider === 'local'
+          {chatMode === 'repository'
+            ? 'Configured repository only. Each question is independent. Local chat history may be saved.'
+            : provider === 'local'
             ? 'Local model with conversation memory'
             : 'Current prompt only - external service, consent required'}
         </span>
@@ -719,7 +769,11 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
             }
           }}
           rows={hasMessages ? 1 : 2}
-          placeholder={t(locale, 'home.placeholder')}
+          placeholder={
+            chatMode === 'repository'
+              ? 'Ask about the configured Python repository...'
+              : t(locale, 'home.placeholder')
+          }
           aria-label="Message input"
           className="w-full resize-none bg-transparent px-2.5 py-1.5 text-[15px] leading-relaxed text-[var(--nr-fg)] placeholder:text-[var(--nr-fg-muted)] focus:outline-none max-h-[180px]"
         />
@@ -1052,7 +1106,7 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
                             e.preventDefault();
                             const trimmed = editingText.trim();
                             setEditingMsgId(null);
-                            if (trimmed) void handleSend(trimmed);
+                            if (trimmed) void handleSend(trimmed, msg.chatMode ?? 'general');
                           }}
                         >
                           <textarea
@@ -1206,6 +1260,11 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
                       )
                     ) : (
                       <div className="w-full space-y-1.5">
+                        {msg.chatMode === 'repository' && (
+                          <div className="text-xs text-[var(--nr-fg-muted)]">
+                            Repository Chat · Local analysis
+                          </div>
+                        )}
                         {msg.content ? (
                           <div dir="auto">
                             <MarkdownContent content={msg.content} />
@@ -1223,7 +1282,7 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
                               <p>{msg.error}</p>
                               <button
                                 type="button"
-                                onClick={handleRegenerate}
+                                onClick={() => handleRegenerate(msg.id)}
                                 className="underline font-medium cursor-pointer"
                               >
                                 {t(locale, 'action.retry')}
@@ -1244,7 +1303,7 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
                             </button>
                             <button
                               type="button"
-                              onClick={handleRegenerate}
+                              onClick={() => handleRegenerate(msg.id)}
                               aria-label={t(locale, 'action.regenerate')}
                               className="p-1.5 rounded-md text-[var(--nr-fg-muted)] hover:text-[var(--nr-fg)] cursor-pointer"
                             >

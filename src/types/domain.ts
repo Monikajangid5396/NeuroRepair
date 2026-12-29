@@ -201,7 +201,10 @@ export interface ChatAttachment {
   durationSec?: number;
 }
 
+export type ChatMode = 'general' | 'repository';
+
 export interface ChatMessage {
+  chatMode?: ChatMode;
   id: string;
   role: 'user' | 'assistant';
   content: string;

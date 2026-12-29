@@ -119,3 +119,28 @@ The controlled injection is not a naturally occurring
 model failure. These five evaluations do not establish
 statistical accuracy, latency improvement or semantic
 correctness through execution.
+
+
+## Repository Chat Integration Validation
+
+- Core AI engine: 370 tests.
+- Backend: 59 tests.
+- Frontend: 24 tests.
+- Repository import: 7 tests.
+- Total: 460 automated tests.
+
+Manual browser validation:
+
+- Complete inventory file analysis covered all three functions.
+- Specific average_sales analysis cited lines 9-10.
+- Missing payment.py question returned insufficient evidence.
+- General binary search question in repository mode abstained.
+- Switching to general local chat returned a valid binary search answer.
+
+Repository mode uses only the configured local repository API.
+Repository turns are excluded from general chat history.
+Cloud consent remains required for external AI requests.
+
+Limitations: repository questions are independent, imported
+repositories remain analysis-only, and irrelevant retrieved
+evidence may still consume context budget.
