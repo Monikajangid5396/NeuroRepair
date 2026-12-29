@@ -62,7 +62,7 @@ const DICTIONARY: Record<string, Record<string, string>> = {
     'home.suggestion.build': 'Build something',
     'home.suggestion.buildPrompt': 'Build a simple personal expense tracker web app with monthly totals and CSV export.',
     'home.composerHint': 'Enter to send · Shift+Enter for new line',
-    'home.mockNotice': 'Preview running in mock mode — no live backend, database, or remote code execution is connected.',
+    'home.mockNotice': 'Chat and configured repository tools use real APIs when available. Other preview features and attachment processing remain incomplete.',
 
     // Actions & menus
     'action.startRepair': 'New bug repair',
@@ -175,7 +175,7 @@ const DICTIONARY: Record<string, Record<string, string>> = {
     'home.suggestion.build': 'कुछ नया बनाएं',
     'home.suggestion.buildPrompt': 'मासिक खर्च और CSV एक्सपोर्ट वाला एक सरल पर्सनल एक्सपेंस ट्रैकर ऐप बनाएं।',
     'home.composerHint': 'भेजने के लिए Enter · नई लाइन के लिए Shift+Enter',
-    'home.mockNotice': 'यह प्रीव्यू मॉक मोड में चल रहा है — कोई लाइव बैकएंड, डेटाबेस या रिमोट कोड रनर जुड़ा नहीं है।',
+    'home.mockNotice': 'चैट और स्थानीय रिपॉज़िटरी टूल उपलब्ध होने पर वास्तविक API उपयोग करते हैं। अन्य प्रीव्यू और फ़ाइल प्रोसेसिंग अभी अधूरे हैं।',
     'action.startRepair': 'नया बग रिपेयर',
     'action.openAssistant': 'AI से पूछें',
     'action.guide': 'गाइड',

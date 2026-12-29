@@ -135,6 +135,71 @@ export function ChatHomePage() {
   const messages = temporaryChat ? tempMessages : activeConversation?.messages ?? [];
   const hasMessages = messages.length > 0;
 
+  const workspaceScope = temporaryChat
+    ? temporarySessionKey
+    : activeConvIdParam;
+
+  const [workspaceSeed, setWorkspaceSeed] = useState<{
+    scope: string;
+    kind: 'repository' | 'zip-repair';
+    prompt: string;
+    id: string;
+  } | null>(null);
+
+  const activeWorkspaceSeed =
+    workspaceSeed?.scope === workspaceScope &&
+    workspaceSeed?.kind === workspacePanel
+      ? workspaceSeed
+      : null;
+
+  useEffect(() => {
+    setWorkspaceSeed(null);
+  }, [workspaceScope]);
+
+  useEffect(() => {
+    if (workspacePanel === 'none') {
+      setWorkspaceSeed(null);
+    }
+  }, [workspacePanel]);
+
+  const openConfiguredWorkspace = (
+    kind: 'repository' | 'zip-repair'
+  ) => {
+    if (attachments.length > 0) {
+      toast.error(
+        'Remove attachments first. File import is not connected.'
+      );
+      return;
+    }
+
+    const latestUser = [...messages].reverse()
+      .find((message) => message.role === 'user');
+
+    const prompt = draft.trim() ||
+      (latestUser && !latestUser.attachments?.length
+        ? latestUser.content.trim()
+        : '');
+
+    const limit = kind === 'repository' ? 1000 : 6000;
+
+    if (prompt.length > limit) {
+      toast.error(
+        `Shorten the request to ${limit} characters first.`
+      );
+      return;
+    }
+
+    setWorkspaceSeed({
+      scope: workspaceScope,
+      kind,
+      prompt,
+      id: crypto.randomUUID(),
+    });
+
+    setWorkspacePanel(kind);
+  };
+
+
   const sensitiveFindings = useMemo(() => scanSensitiveText(draft), [draft]);
 
   useEffect(() => {
@@ -230,9 +295,6 @@ export function ChatHomePage() {
         isLivePhoto: options?.isLivePhoto || file.name.toLowerCase().startsWith('live-photo-'),
         durationSec,
       });
-      if (check.suggestedWorkspace) {
-        setWorkspacePanel(check.suggestedWorkspace);
-      }
     }
     if (accepted.length) {
       setAttachments((prev) => [...prev, ...accepted]);
@@ -278,7 +340,14 @@ export function ChatHomePage() {
       }
     }
 
-    const promptToSend = text || `Please analyze the attached file(s): ${attachments.map((a) => a.name).join(', ')}`;
+    if (attachments.length > 0) {
+      toast.error(
+        'Attachments are preview-only. Remove them or paste the relevant code as text.'
+      );
+      return;
+    }
+
+    const promptToSend = text;
     const sentAttachments = [...attachments];
 
     const userMsg: ChatMessage = {
@@ -606,6 +675,31 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
         </span>
       </div>
 
+      <div className="flex flex-wrap gap-2 px-1">
+        <button
+          type="button"
+          disabled={isStreaming}
+          onClick={() => openConfiguredWorkspace('repository')}
+          className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs disabled:opacity-50"
+        >
+          Analyze repository
+        </button>
+
+        <button
+          type="button"
+          disabled={isStreaming}
+          onClick={() => openConfiguredWorkspace('zip-repair')}
+          className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs disabled:opacity-50"
+        >
+          Repair bug
+        </button>
+
+        <p className="w-full text-[11px] text-[var(--nr-fg-muted)]">
+          Opens the configured local repository using your draft
+          or latest text message. Review before submitting.
+        </p>
+      </div>
+
       {/* Main Composer Surface */}
       <form
         onSubmit={(e) => {
@@ -789,12 +883,12 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
                   type="button"
                   onClick={() => {
                     setAttachMenuOpen(false);
-                    setWorkspacePanel('zip-repair');
+                    openConfiguredWorkspace('zip-repair');
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-[var(--nr-fg-secondary)] hover:bg-[var(--nr-surface-hover)] hover:text-[var(--nr-fg)] cursor-pointer"
                 >
                   <FolderArchive className="w-3.5 h-3.5" />
-                  <span>{locale === 'hi' ? 'नमूना प्रोजेक्ट ZIP खोलें' : 'Try sample ZIP project'}</span>
+                  <span>{locale === 'hi' ? 'स्थानीय रिपेयर खोलें' : 'Open local project repair'}</span>
                 </button>
                 <button
                   type="button"
@@ -811,12 +905,12 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
                   type="button"
                   onClick={() => {
                     setAttachMenuOpen(false);
-                    setWorkspacePanel('repository');
+                    openConfiguredWorkspace('repository');
                   }}
                   className="w-full flex items-center gap-2.5 px-3 py-2 text-[var(--nr-fg-secondary)] hover:bg-[var(--nr-surface-hover)] hover:text-[var(--nr-fg)] cursor-pointer"
                 >
                   <GitBranch className="w-3.5 h-3.5" />
-                  <span>{locale === 'hi' ? 'रिपॉज़िटरी एक्सप्लोरर खोलें' : 'Open repository explorer'}</span>
+                  <span>{locale === 'hi' ? 'रिपॉज़िटरी एक्सप्लोरर खोलें' : 'Analyze configured repository'}</span>
                 </button>
                 <div className="my-1 border-t border-[var(--nr-border)]" />
                 <button
@@ -1214,7 +1308,12 @@ console.log('NEUROREPAIR: calling streamAssistantChat');
 
       {/* Optional Contextual Right-Side Panel (hidden unless needed!) */}
       {workspacePanel !== 'none' && (
-        <ContextualWorkspacePanel kind={workspacePanel} onClose={() => setWorkspacePanel('none')} />
+        <ContextualWorkspacePanel
+          key={`${workspaceScope}:${workspacePanel}:${activeWorkspaceSeed?.id ?? 'blank'}`}
+          kind={workspacePanel}
+          initialPrompt={activeWorkspaceSeed?.prompt ?? ''}
+          onClose={() => setWorkspacePanel('none')}
+        />
       )}
 
       {/* Live Camera Capture Modal */}

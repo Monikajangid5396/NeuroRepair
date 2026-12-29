@@ -5,9 +5,13 @@ import {
   type RepositoryAnalysisResult,
 } from '../../services/repositoryApi';
 
-export function ConfiguredRepositoryAnalysis() {
+export function ConfiguredRepositoryAnalysis({
+  initialPrompt = '',
+}: {
+  initialPrompt?: string;
+} = {}) {
 
-  const [question, setQuestion] = useState('');
+  const [question, setQuestion] = useState(initialPrompt);
 
   const [loading, setLoading] = useState(false);
 

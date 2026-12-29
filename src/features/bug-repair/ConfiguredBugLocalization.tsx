@@ -15,11 +15,23 @@ import type {
 } from '../../services/localizationApi';
 
 
-export function ConfiguredBugLocalization() {
+export function ConfiguredBugLocalization({
+  initialPrompt = '',
+}: {
+  initialPrompt?: string;
+} = {}) {
 
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
-  const [traceback, setTraceback] = useState('');
+  const [title, setTitle] = useState(
+    initialPrompt ? 'Bug reported in chat' : ''
+  );
+  const [description, setDescription] =
+    useState(initialPrompt);
+  const [traceback, setTraceback] = useState(() => {
+    const index = initialPrompt.indexOf(
+      'Traceback (most recent call last):'
+    );
+    return index >= 0 ? initialPrompt.slice(index) : '';
+  });
   const [explain, setExplain] = useState(true);
 
   const [submittedReport, setSubmittedReport] =

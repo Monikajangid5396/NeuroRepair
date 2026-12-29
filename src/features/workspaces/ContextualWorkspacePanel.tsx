@@ -1,3 +1,6 @@
+
+import { ConfiguredBugLocalization } from '../bug-repair/ConfiguredBugLocalization';
+import { ConfiguredRepositoryAnalysis } from '../repositories/ConfiguredRepositoryAnalysis';
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -19,17 +22,10 @@ import {
   BookOpen,
   Activity,
   Download,
-  Copy,
-  Check,
   Search,
   ChevronDown,
   ChevronRight,
   ExternalLink,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Clock,
-  Lock,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { WorkspacePanelKind } from '../../lib/api/contracts';
@@ -37,32 +33,20 @@ import {
   MOCK_APP_BUILDER_SAMPLE,
   MOCK_DOCUMENT_SAMPLE,
   MOCK_JOBS,
-  MOCK_PENDING_APPROVAL,
 } from '../../mocks/mockAdapter';
 import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUiStore } from '../../stores/uiStore';
 import { t } from '../../lib/i18n';
 import { Button } from '../../components/ui/Primitives';
-import { ApprovalModal } from '../../components/shared/ApprovalModal';
-import { buildUnifiedDiff, computeDiffStats, computePatchVersionId, formatRepairReportMarkdown } from '../../utils/bugRepair';
-import { SEED_FILE_TREE } from '../../data/seedData';
-import type { RepoFileNode } from '../../types/domain';
-
-function flattenFiles(nodes: RepoFileNode[]): RepoFileNode[] {
-  const out: RepoFileNode[] = [];
-  for (const n of nodes) {
-    if (n.type === 'file') out.push(n);
-    else if (n.children) out.push(...flattenFiles(n.children));
-  }
-  return out;
-}
 
 export function ContextualWorkspacePanel({
   kind,
   onClose,
+  initialPrompt = '',
 }: {
   kind: Exclude<WorkspacePanelKind, 'none'>;
   onClose: () => void;
+  initialPrompt?: string;
 }) {
   const locale = useUiStore((s) => s.locale);
   const meta: Record<Exclude<WorkspacePanelKind, 'none'>, { label: string; icon: React.ElementType }> = {
@@ -86,7 +70,9 @@ export function ContextualWorkspacePanel({
         <div className="flex items-center gap-2 min-w-0">
           <Icon className="w-4 h-4 text-[var(--nr-fg-muted)] shrink-0" aria-hidden="true" />
           <h2 className="text-[13px] font-semibold text-[var(--nr-fg)] truncate">{meta[kind].label}</h2>
-          <span className="text-[11px] text-[var(--nr-fg-muted)] shrink-0">· Mock preview</span>
+          <span className="text-[11px] text-[var(--nr-fg-muted)] shrink-0">{kind === 'zip-repair' || kind === 'repository'
+            ? '· Local repository'
+            : '· Mock preview'}</span>
         </div>
         <button
           type="button"
@@ -101,8 +87,22 @@ export function ContextualWorkspacePanel({
       {/* Panel body */}
       <div className="flex-1 overflow-y-auto p-4 space-y-5">
         {kind === 'document' && <DocumentWorkspaceView />}
-        {kind === 'zip-repair' && <ZipRepairWorkspaceView />}
-        {kind === 'repository' && <RepositoryWorkspaceView />}
+        {kind === 'zip-repair' && (
+          <>
+            <p className="text-xs text-[var(--nr-fg-muted)]">
+              Uses the trusted server-configured Python repository.
+              ZIP import is not connected.
+            </p>
+            <ConfiguredBugLocalization
+              initialPrompt={initialPrompt}
+            />
+          </>
+        )}
+        {kind === 'repository' && (
+          <ConfiguredRepositoryAnalysis
+            initialPrompt={initialPrompt}
+          />
+        )}
         {kind === 'app-builder' && <AppBuilderWorkspaceView />}
         {kind === 'ml-workspace' && <MlWorkspaceView />}
         {kind === 'research' && <ResearchWorkspaceView />}
@@ -261,284 +261,6 @@ function DocumentWorkspaceView() {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-function ZipRepairWorkspaceView() {
-  const bugRepairs = useWorkspaceStore((s) => s.bugRepairs);
-  const decideApproval = useWorkspaceStore((s) => s.decideRepairApproval);
-  const task = bugRepairs[0];
-  const [diffMode, setDiffMode] = useState<'unified' | 'side'>('unified');
-  const [showAdvanced, setShowAdvanced] = useState(false);
-  const [approvalOpen, setApprovalOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  if (!task) {
-    return <p className="text-xs text-[var(--nr-fg-muted)]">Upload a project ZIP in the chat to start repair analysis.</p>;
-  }
-
-  const unified = buildUnifiedDiff(task.patch.filePath, task.patch.originalCode, task.patch.modifiedCode);
-  const stats = computeDiffStats(task.patch.originalCode, task.patch.modifiedCode);
-  const versionId = computePatchVersionId(task.id, task.patch.originalCode, task.patch.modifiedCode);
-
-  const downloadBlob = (content: string, name: string, mime: string) => {
-    const blob = new Blob([content], { type: mime });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success(`Downloaded ${name} (mock artifact)`);
-  };
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(unified).catch(() => {});
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
-  };
-
-  return (
-    <div className="space-y-4">
-      {/* Stage overview — simple first */}
-      <div className="pb-3 border-b border-[var(--nr-border)] space-y-1">
-        <div className="text-xs text-[var(--nr-fg-muted)] font-mono">
-          {task.repositoryName} · {versionId}
-        </div>
-        <h3 className="text-sm font-semibold text-[var(--nr-fg)]">{task.title}</h3>
-        <p className="text-xs text-[var(--nr-fg-muted)]">
-          Status: <strong className="text-[var(--nr-fg-secondary)]">{task.status.replace(/_/g, ' ')}</strong> · Original project preserved
-        </p>
-      </div>
-
-      {/* Plain-language summary */}
-      <div className="space-y-2 text-xs">
-        <div>
-          <span className="font-semibold text-[var(--nr-fg)]">What went wrong: </span>
-          <span className="text-[var(--nr-fg-secondary)]">{task.rootCause.detectedIssue}</span>
-        </div>
-        <div>
-          <span className="font-semibold text-[var(--nr-fg)]">Proposed fix: </span>
-          <span className="text-[var(--nr-fg-secondary)]">{task.patch.explanation}</span>
-        </div>
-        <div className="text-[var(--nr-fg-muted)] tabular-nums">
-          {task.patch.filesModified} file modified · <span className="text-[var(--nr-success)]">+{stats.added}</span>{' '}
-          <span className="text-[var(--nr-danger)]">-{stats.removed}</span> lines
-        </div>
-      </div>
-
-      {/* Diff viewer */}
-      <div className="rounded-xl border border-[var(--nr-border)] bg-[var(--nr-bg)] overflow-hidden">
-        <div className="flex items-center justify-between px-3 py-2 bg-[var(--nr-bg-subtle)] border-b border-[var(--nr-border)]">
-          <span className="font-mono text-[11px] text-[var(--nr-fg-secondary)] truncate">{task.patch.filePath}</span>
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDiffMode(diffMode === 'unified' ? 'side' : 'unified')}
-              className="text-[11px] text-[var(--nr-fg-muted)] hover:text-[var(--nr-fg)] cursor-pointer"
-            >
-              {diffMode === 'unified' ? 'Split' : 'Unified'}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              aria-label="Copy patch"
-              className="p-1 text-[var(--nr-fg-muted)] hover:text-[var(--nr-fg)] cursor-pointer"
-            >
-              {copied ? <Check className="w-3.5 h-3.5 text-[var(--nr-success)]" /> : <Copy className="w-3.5 h-3.5" />}
-            </button>
-          </div>
-        </div>
-
-        {diffMode === 'unified' ? (
-          <div className="p-3 overflow-x-auto font-mono text-[11px] leading-relaxed">
-            {unified.split('\n').map((line, i) => {
-              const cls =
-                line.startsWith('+') && !line.startsWith('+++')
-                  ? 'bg-emerald-500/12 text-[var(--nr-success)]'
-                  : line.startsWith('-') && !line.startsWith('---')
-                    ? 'bg-red-500/12 text-[var(--nr-danger)]'
-                    : line.startsWith('@@')
-                      ? 'text-[var(--nr-info)]'
-                      : 'text-[var(--nr-fg-secondary)]';
-              return (
-                <div key={i} className={`whitespace-pre px-1.5 ${cls}`}>
-                  {line}
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 divide-x divide-[var(--nr-border)] font-mono text-[10px] leading-relaxed">
-            <pre className="p-2.5 overflow-x-auto text-[var(--nr-fg-muted)]">{task.patch.originalCode}</pre>
-            <pre className="p-2.5 overflow-x-auto text-[var(--nr-fg)]">{task.patch.modifiedCode}</pre>
-          </div>
-        )}
-      </div>
-
-      {/* Verification checks */}
-      <div className="space-y-2">
-        <h4 className="text-xs font-semibold text-[var(--nr-fg)]">Verification (sample status)</h4>
-        <div className="divide-y divide-[var(--nr-border)] border border-[var(--nr-border)] rounded-lg text-xs">
-          {task.verification.slice(0, 5).map((v) => {
-            const Icon =
-              v.status === 'passed'
-                ? CheckCircle2
-                : v.status === 'failed'
-                  ? XCircle
-                  : v.status === 'inconclusive'
-                    ? AlertTriangle
-                    : Clock;
-            const tone =
-              v.status === 'passed'
-                ? 'text-[var(--nr-success)]'
-                : v.status === 'failed'
-                  ? 'text-[var(--nr-danger)]'
-                  : 'text-[var(--nr-fg-muted)]';
-            return (
-              <div key={v.id} className="flex items-center justify-between px-3 py-2 gap-2">
-                <span className="text-[var(--nr-fg-secondary)] truncate">{v.category}</span>
-                <span className={`inline-flex items-center gap-1 capitalize shrink-0 ${tone}`}>
-                  <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                  {v.status.replace('_', ' ')}
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="text-[11px] text-[var(--nr-fg-muted)]">
-          Verification incomplete (mock sample) — passing checks never guarantees a patch is bug-free. Manual review required.
-        </p>
-      </div>
-
-      {/* Approval & Downloads */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" size="sm" onClick={() => setApprovalOpen(true)}>
-          Review & approve
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => downloadBlob(unified, `${task.id}-${versionId}.patch`, 'text/plain')}
-        >
-          <Download className="w-3.5 h-3.5" />
-          Patch
-        </Button>
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => downloadBlob(formatRepairReportMarkdown(task), `${task.id}-report.md`, 'text/markdown')}
-        >
-          <Download className="w-3.5 h-3.5" />
-          Report
-        </Button>
-      </div>
-
-      {/* Expandable Level 3 details (Neuro-Symbolic status, honest unavailable states) */}
-      <div className="pt-2 border-t border-[var(--nr-border)]">
-        <button
-          type="button"
-          onClick={() => setShowAdvanced((v) => !v)}
-          className="flex items-center gap-1.5 text-xs font-medium text-[var(--nr-fg-muted)] hover:text-[var(--nr-fg)] cursor-pointer"
-          aria-expanded={showAdvanced}
-        >
-          {showAdvanced ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
-          <span>Technical details & neuro-symbolic status</span>
-        </button>
-        {showAdvanced && (
-          <div className="mt-3 space-y-2 text-xs text-[var(--nr-fg-muted)]">
-            <div className="rounded-lg border border-[var(--nr-border)] bg-[var(--nr-bg)] p-3 space-y-1.5">
-              <div className="flex justify-between gap-2"><span>AST analysis</span><span className="text-[var(--nr-fg-secondary)]">Not available (mock)</span></div>
-              <div className="flex justify-between gap-2"><span>Dependency graph</span><span className="text-[var(--nr-fg-secondary)]">Not available (mock)</span></div>
-              <div className="flex justify-between gap-2"><span>Git history</span><span className="text-[var(--nr-fg-secondary)]">Not available (mock)</span></div>
-              <div className="flex justify-between gap-2"><span>Context pruning / tokens</span><span className="text-[var(--nr-fg-secondary)]">Awaiting backend</span></div>
-              <div className="flex justify-between gap-2"><span>Calibrated confidence</span><span className="text-[var(--nr-fg-secondary)]">Not provided</span></div>
-            </div>
-            <p>Suspicious files (sample): {task.analysis.suspiciousFiles.join(', ')}</p>
-            <p>Limitations: {task.rootCause.limitations[0]}</p>
-            <Link
-              to={`/bug-repair/${task.id}`}
-              className="inline-flex items-center gap-1 text-[var(--nr-accent)] hover:underline pt-1"
-            >
-              <span>Open full Monaco diff & 17-stage view</span>
-              <ExternalLink className="w-3 h-3" />
-            </Link>
-          </div>
-        )}
-      </div>
-
-      <ApprovalModal
-        open={approvalOpen}
-        request={{ ...MOCK_PENDING_APPROVAL, versionId }}
-        onClose={() => setApprovalOpen(false)}
-        onApprove={(note) => {
-          decideApproval(task.id, 'APPROVED', `[${versionId}] ${note || 'Approved in contextual workspace.'}`);
-          toast.success(`Approved revision ${versionId} (mock state).`);
-        }}
-        onReject={(note) => {
-          decideApproval(task.id, 'REJECTED', `[${versionId}] ${note || 'Rejected in contextual workspace.'}`);
-          toast.info(`Rejected revision ${versionId}.`);
-        }}
-        onRequestChanges={(note) => {
-          decideApproval(task.id, 'NEEDS_REVIEW', `[${versionId}] ${note || 'Changes requested.'}`);
-          toast.info('Requested revision changes.');
-        }}
-      />
-    </div>
-  );
-}
-
-function RepositoryWorkspaceView() {
-  const files = useMemo(() => flattenFiles(SEED_FILE_TREE), []);
-  const [selectedPath, setSelectedPath] = useState(files[0]?.path ?? '');
-  const active = files.find((f) => f.path === selectedPath) ?? files[0];
-
-  return (
-    <div className="space-y-4">
-      <div className="pb-3 border-b border-[var(--nr-border)] space-y-1">
-        <div className="text-sm font-medium text-[var(--nr-fg)]">acme/auth-gateway</div>
-        <div className="flex items-center gap-2 text-xs text-[var(--nr-fg-muted)]">
-          <Lock className="w-3 h-3" aria-hidden="true" />
-          <span>Read-only by default · GitHub sample</span>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-1.5">
-        {files.map((f) => (
-          <button
-            key={f.path}
-            type="button"
-            onClick={() => setSelectedPath(f.path)}
-            className={`px-2.5 py-1 rounded-md font-mono text-[11px] cursor-pointer ${
-              selectedPath === f.path
-                ? 'bg-[var(--nr-primary-bg)] text-[var(--nr-primary-fg)]'
-                : 'bg-[var(--nr-bg-subtle)] text-[var(--nr-fg-muted)] hover:text-[var(--nr-fg)]'
-            }`}
-          >
-            {f.name}
-          </button>
-        ))}
-      </div>
-
-      {active && (
-        <div className="rounded-xl border border-[var(--nr-border)] bg-[var(--nr-bg)] overflow-hidden">
-          <div className="px-3 py-2 bg-[var(--nr-bg-subtle)] border-b border-[var(--nr-border)] font-mono text-[11px] text-[var(--nr-fg-muted)]">
-            {active.path}
-          </div>
-          <pre className="p-3 overflow-x-auto font-mono text-[11px] leading-relaxed text-[var(--nr-fg-secondary)]">
-            {active.content}
-          </pre>
-        </div>
-      )}
-
-      <div className="pt-2 border-t border-[var(--nr-border)] text-xs flex items-center justify-between">
-        <span className="text-[var(--nr-fg-muted)]">Write actions require approval</span>
-        <Link to="/engineering" className="inline-flex items-center gap-1 text-[var(--nr-accent)] hover:underline">
-          <span>Open full editor</span>
-          <ExternalLink className="w-3 h-3" />
-        </Link>
-      </div>
     </div>
   );
 }

@@ -133,6 +133,8 @@ class RepositoryAssistant:
     def ask(
         self,
         question: str,
+        *,
+        retrieval_query: str | None = None,
     ) -> RepositoryAnswer:
 
         if (
@@ -148,6 +150,21 @@ class RepositoryAssistant:
 
             raise ValueError(
                 "Repository question is too long."
+            )
+
+        search_query = (
+            question
+            if retrieval_query is None
+            else retrieval_query
+        )
+
+        if (
+            not isinstance(search_query, str)
+            or not search_query.strip()
+            or len(search_query) > 1000
+        ):
+            raise ValueError(
+                "Invalid repository retrieval query."
             )
 
         # Ensure the question alone fits the prompt budget.
@@ -180,7 +197,7 @@ class RepositoryAssistant:
 
             candidate = pruner.select(
                 self.index,
-                question,
+                search_query,
             )
 
             if not candidate.chunks:

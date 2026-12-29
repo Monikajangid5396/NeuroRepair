@@ -1,3 +1,4 @@
+import re
 from dataclasses import dataclass
 
 from ai_engine.providers.base import BaseModelProvider
@@ -11,6 +12,7 @@ from ai_engine.repository.indexer import RepositoryIndex
 from ai_engine.repository.assistant import RepositoryAssistant
 
 from ai_engine.repository.exceptions import RepositoryLimitError
+from ai_engine.repository.search import normalize_query
 
 from ai_engine.repository.answer_schemas import RepositoryAnswer
 
@@ -36,6 +38,61 @@ class BugAnalysis:
     history: tuple[HistoryEvidence, ...]
 
     explanation: RepositoryAnswer | None
+
+
+
+def build_localization_retrieval_query(report, result):
+    """Build a bounded search query from ranked bug evidence."""
+
+    fragments = []
+
+    for candidate in result.functions[:3]:
+        fragments.extend([
+            candidate.qualified_name,
+            candidate.relative_path,
+        ])
+
+    if result.exception_type:
+        fragments.append(result.exception_type)
+
+    for candidate in result.files[:3]:
+        fragments.append(candidate.relative_path)
+
+    fragments.append(report.title)
+
+    terms = []
+    seen = set()
+
+    for fragment in fragments:
+
+        for term in re.findall(r"\w+", fragment):
+
+            normalized = term.casefold()
+
+            if normalized in seen or len(term) > 64:
+                continue
+
+            trial = " ".join([*terms, term])
+
+            if len(trial) > 1000:
+                continue
+
+            try:
+                normalize_query(trial)
+            except (RepositoryLimitError, ValueError):
+                continue
+
+            terms.append(term)
+            seen.add(normalized)
+
+    query = " ".join(terms)
+
+    if not query:
+        raise RepositoryLimitError(
+            "No usable localization retrieval terms."
+        )
+
+    return query
 
 
 class BugLocalizationService:
@@ -175,7 +232,13 @@ class BugLocalizationService:
                 explanation = RepositoryAssistant(
                     index=index,
                     provider=self.provider,
-                ).ask(question)
+                ).ask(
+                    question,
+                    retrieval_query=build_localization_retrieval_query(
+                        report,
+                        result,
+                    ),
+                )
 
             return BugAnalysis(
                 localization=result,
