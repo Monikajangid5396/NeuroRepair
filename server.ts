@@ -242,6 +242,38 @@ async function startServer() {
     }
   }
 
+  app.get('/neurorepair-local-api/capabilities', (req, res) => {
+
+    const allowedHosts = [
+      `localhost:${PORT}`,
+      `127.0.0.1:${PORT}`,
+    ];
+
+    const allowedOrigins = allowedHosts.map(
+      host => `http://${host}`
+    );
+
+    const origin = req.get('origin');
+
+    res.setHeader('Cache-Control', 'no-store');
+
+    if (
+      !allowedHosts.includes(req.get('host') || '') ||
+      (origin && !allowedOrigins.includes(origin))
+    ) {
+      res.status(403).json({
+        message: 'Local access only.',
+      });
+      return;
+    }
+
+    res.json({
+      executionEnabled:
+        process.env.NEUROREPAIR_ENABLE_EXECUTION === '1',
+    });
+
+  });
+
   app.get('/neurorepair-local-api/health', (req, res) =>
     forwardLocalRequest(req, res, '/health')
   );

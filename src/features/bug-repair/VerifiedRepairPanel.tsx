@@ -1,5 +1,5 @@
 import { VerifiedPatchReview } from './VerifiedPatchReview';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import {
   ShieldCheck,
@@ -12,6 +12,7 @@ import type {
 
 import {
   verifyRepair,
+  getExecutionCapability,
 } from '../../services/verifiedRepairApi';
 
 import type {
@@ -101,6 +102,31 @@ export function VerifiedRepairPanel({
 
   const [consent, setConsent] = useState(false);
 
+  const [capability, setCapability] = useState<
+    'loading' | 'enabled' | 'disabled' | 'unavailable'
+  >('loading');
+
+  useEffect(() => {
+
+    const controller = new AbortController();
+
+    getExecutionCapability(controller.signal)
+      .then(enabled => {
+        if (!controller.signal.aborted) {
+          setCapability(enabled ? 'enabled' : 'disabled');
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCapability('unavailable');
+        }
+      });
+
+    return () => controller.abort();
+
+  }, []);
+
+
   const [loading, setLoading] = useState(false);
 
   const [error, setError] = useState('');
@@ -110,7 +136,11 @@ export function VerifiedRepairPanel({
 
   async function runVerification() {
 
-    if (!consent || loading) return;
+    if (
+      capability !== 'enabled' ||
+      !consent ||
+      loading
+    ) return;
 
     setLoading(true);
     setError('');
@@ -161,12 +191,25 @@ export function VerifiedRepairPanel({
 
       </p>
 
+      {capability !== 'enabled' && (
+        <p
+          role="status"
+          className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-600"
+        >
+          {capability === 'loading'
+            ? 'Checking local execution availability...'
+            : capability === 'disabled'
+              ? 'Execution verification is disabled in this repository mode. Analysis and static patch generation remain available.'
+              : 'Execution availability could not be confirmed. Verification is blocked.'}
+        </p>
+      )}
+
       <label className="flex items-start gap-2 text-sm">
 
         <input
           type="checkbox"
           checked={consent}
-          disabled={loading}
+          disabled={loading || capability !== 'enabled'}
           onChange={e => setConsent(e.target.checked)}
         />
 
@@ -179,7 +222,9 @@ export function VerifiedRepairPanel({
 
       <button
         type="button"
-        disabled={!consent || loading}
+        disabled={
+          !consent || loading || capability !== 'enabled'
+        }
         onClick={runVerification}
         className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
       >

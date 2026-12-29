@@ -377,10 +377,99 @@ class AdaptiveContextPruner:
 
         return None
 
+
+    def _complete_file_scope(self, index, query):
+
+        # Only explicit broad review requests qualify.
+        if not re.search(
+            r"\b(?:all|every|each)\b",
+            query,
+            re.IGNORECASE,
+        ):
+            return None
+
+        if not re.search(
+            r"\b(?:functions?|methods?|classes?|symbols?)\b",
+            query,
+            re.IGNORECASE,
+        ):
+            return None
+
+        paths = set(re.findall(
+            r"(?<![\w./\\:-])"
+            r"(?:[A-Za-z0-9_.-]+/)*"
+            r"[A-Za-z0-9_.-]+\.py\b"
+            r"(?![/\\])",
+            query,
+        ))
+
+        if len(paths) != 1:
+            return None
+
+        relative_path = next(iter(paths))
+
+        relative = PurePosixPath(relative_path)
+
+        if (
+            relative.is_absolute()
+            or ".." in relative.parts
+        ):
+            return None
+
+        # Read only indexed material.
+        # Never open a user-specified filesystem path.
+        document = index.get_document(relative_path)
+
+        if document is None or not document.content:
+            return None
+
+        content = (
+            document.content
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        )
+
+        lines = content.split("\n")
+
+        if lines[-1] == "":
+            lines.pop()
+
+        if not lines or not content.strip():
+            return None
+
+        chunk = ContextChunk(
+            relative_path=relative_path,
+            start_line=1,
+            end_line=len(lines),
+            reason="file_scope",
+            supporting=self._supporting_file(
+                relative_path
+            ),
+            content="\n".join(lines),
+        )
+
+        size = len(
+            chunk.render().encode("utf-8")
+        )
+
+        # Preserve global and per-chunk hard limits.
+        if size > min(self.budget_bytes, 1600):
+            return None
+
+        return ContextSelection(
+            chunks=(chunk,),
+            budget_bytes=self.budget_bytes,
+            rendered_bytes=size,
+            candidate_count=1,
+        )
+
+
     def select(
         self,
         index: RepositoryIndex,
         query: str,
+        *,
+        preferred_symbol=None,
     ) -> ContextSelection:
 
         normalized = normalize_query(query)
@@ -394,6 +483,15 @@ class AdaptiveContextPruner:
                 candidate_count=0,
             )
 
+        if preferred_symbol is None:
+
+            complete = self._complete_file_scope(
+                index, query
+            )
+
+            if complete is not None:
+                return complete
+
         query_terms = self._terms(query)
 
         ranked, reasons, symbols = (
@@ -402,6 +500,24 @@ class AdaptiveContextPruner:
                 query,
             )
         )
+
+        if preferred_symbol is not None:
+
+            path = preferred_symbol.relative_path
+
+            if index.get_document(path) is not None:
+
+                symbols[path] = preferred_symbol
+                reasons[path] = "symbol"
+
+                ranked = [
+                    path,
+                    *[
+                        candidate
+                        for candidate in ranked
+                        if candidate != path
+                    ],
+                ]
 
         primary_hits = [
             path

@@ -238,6 +238,11 @@ class BugLocalizationService:
                         report,
                         result,
                     ),
+                    preferred_symbol=(
+                        result.functions[0]
+                        if result.functions
+                        else None
+                    ),
                 )
 
             return BugAnalysis(

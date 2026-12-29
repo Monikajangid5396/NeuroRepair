@@ -33,6 +33,35 @@ export interface VerifiedRepairResult {
   } | null;
 }
 
+export async function getExecutionCapability(
+  signal?: AbortSignal,
+): Promise<boolean> {
+
+  const response = await fetch(
+    '/neurorepair-local-api/capabilities',
+    {
+      cache: 'no-store',
+      signal,
+    },
+  );
+
+  if (!response.ok) {
+    throw new Error('Unable to check execution capability.');
+  }
+
+  const data = await response.json();
+
+  if (
+    !data ||
+    typeof data.executionEnabled !== 'boolean'
+  ) {
+    throw new Error('Invalid execution capability.');
+  }
+
+  return data.executionEnabled;
+}
+
+
 export async function verifyRepair(
   report: PatchRequest,
 ): Promise<VerifiedRepairResult> {

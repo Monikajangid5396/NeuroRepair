@@ -492,7 +492,28 @@ def main():
         help="Run the real end-to-end repair test.",
     )
 
+    parser.add_argument(
+        "--repository",
+        type=Path,
+        help="Import a trusted local Python project for analysis.",
+    )
+
     args = parser.parse_args()
+
+    if args.repository is not None:
+
+        if args.enable_execution or args.smoke:
+
+            parser.error(
+                "Imported repositories are analysis-only. "
+                "--enable-execution and --smoke are demo-only."
+            )
+
+        from local_repository import validate_repository
+
+        args.repository = validate_repository(
+            args.repository
+        )
 
     if args.smoke and not args.enable_execution:
 
@@ -517,7 +538,24 @@ def main():
 
         root = Path(temporary)
 
-        create_demo(root)
+        if args.repository is None:
+
+            create_demo(root)
+
+        else:
+
+            from local_repository import import_local_repository
+
+            summary = import_local_repository(
+                args.repository,
+                root,
+            )
+
+            print("Imported repository:", args.repository)
+            print("Snapshot summary:", summary)
+            print("Git history: not imported")
+            print("Original source: unchanged")
+            print("Imported repository mode: analysis-only")
 
         environment = os.environ.copy()
 
@@ -537,11 +575,24 @@ def main():
 
         })
 
-        print(
-            "Trusted demo repository:",
-            root,
-            flush=True,
-        )
+        if args.repository is not None:
+
+            environment["NEUROREPAIR_ENABLE_CLOUD"] = "0"
+            environment["NEUROREPAIR_ENABLE_EXECUTION"] = "0"
+
+            print(
+                "Local repository snapshot:",
+                root,
+                flush=True,
+            )
+
+        else:
+
+            print(
+                "Trusted demo repository:",
+                root,
+                flush=True,
+            )
 
         print(
             "Docker execution:",
