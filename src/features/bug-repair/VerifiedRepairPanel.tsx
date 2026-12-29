@@ -1,3 +1,4 @@
+import { VerifiedPatchReview } from './VerifiedPatchReview';
 import { useState } from 'react';
 
 import {
@@ -296,6 +297,10 @@ export function VerifiedRepairPanel({
 
             </div>
 
+          )}
+
+          {result.execution_verified && !result.applied && (
+            <VerifiedPatchReview result={result} />
           )}
 
           <p className="rounded-lg border border-[var(--nr-border)] p-3 text-sm">

@@ -3,6 +3,10 @@ import hashlib
 
 from dataclasses import dataclass, field
 
+from ai_engine.patch_generation.target_selection import (
+    select_repair_candidate,
+)
+
 from ai_engine.providers.base import BaseModelProvider
 from ai_engine.conversation.context_manager import ContextManager
 from ai_engine.conversation.prompt_builder import PromptBuilder
@@ -111,7 +115,14 @@ class PatchGenerationService:
                 reason="No candidate function identified."
             )
 
-        candidate = candidates[0]
+        candidate = select_repair_candidate(candidates)
+
+        if candidate is None:
+
+            return PatchProposal(
+                status="abstained",
+                reason="No eligible non-test candidate identified."
+            )
 
         inventory = RepositoryScanner(
             max_files=256
