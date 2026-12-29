@@ -1,3 +1,4 @@
+
 import json
 import logging
 
@@ -55,6 +56,10 @@ class DebugRequest(BaseModel):
         max_length=10000
     )
 
+
+# ==========================================
+# NORMAL AI CHAT API
+# ==========================================
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):
@@ -150,12 +155,33 @@ async def assistant_chat(request: AssistantChatRequest):
 @router.post("/agent/chat")
 async def agent_chat(request: AgentChatRequest):
     try:
+        if not request.message.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="Message cannot be empty."
+            )
+
         reply = await run_agent(request.message)
+
+        if reply.startswith("AI service is not configured."):
+            raise HTTPException(
+                status_code=503,
+                detail="AI service is currently unavailable."
+            )
+
+        if reply.startswith("Agent execution failed."):
+            raise HTTPException(
+                status_code=500,
+                detail="Agent execution failed. Check backend logs."
+            )
 
         return {
             "status": "success",
             "reply": reply
         }
+
+    except HTTPException:
+        raise
 
     except Exception as error:
         logger.exception("NeuroRepair Agentic AI failed")
