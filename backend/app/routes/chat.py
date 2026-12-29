@@ -77,7 +77,7 @@ async def assistant_chat(request: AssistantChatRequest):
                     conversation_id=request.conversationId,
                     temporary=request.temporary,
                 ):
-                    yield f"data: {json.dumps(event)}\\n\\n"
+                    yield f"data: {json.dumps(event)}\n\n"
                 return
 
             reply = await generate_response(message)
