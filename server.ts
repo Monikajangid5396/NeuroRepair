@@ -247,6 +247,10 @@ async function startServer() {
     forwardLocalRequest(req, res, '/api/assistant/chat')
   );
 
+  app.post('/neurorepair-local-api/api/repository/analyze', (req, res) =>
+    forwardLocalRequest(req, res, '/api/repository/analyze')
+  );
+
 
   app.get('/api/health', (_req: Request, res: Response) => {
     const ai = getGeminiClient();

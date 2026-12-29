@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes.chat import router as chat_router
+from app.routes.repositories import router as repositories_router
 
 app = FastAPI(
     title="NeuroRepair API",
@@ -42,3 +43,4 @@ async def health_check():
 
 
 app.include_router(chat_router)
+app.include_router(repositories_router)

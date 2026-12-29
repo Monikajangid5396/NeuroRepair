@@ -10,6 +10,8 @@ import { Button, ConfirmDialog, Modal, PageHeader } from '../../components/ui/Pr
 import { repositorySchema, type RepositoryFormValues } from '../../schemas/forms';
 import type { RepositoryItem } from '../../types/domain';
 
+import { ConfiguredRepositoryAnalysis } from './ConfiguredRepositoryAnalysis';
+
 export function RepositoriesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const repositories = useWorkspaceStore((s) => s.repositories);
@@ -84,6 +86,8 @@ export function RepositoriesPage() {
           records and local archive registrations.
         </span>
       </div>
+
+      <ConfiguredRepositoryAnalysis />
 
       <div className="rounded-xl border border-[var(--nr-border)] bg-[var(--nr-surface)] overflow-x-auto">
         <table className="w-full text-left border-collapse">
