@@ -1,4 +1,11 @@
 import os
+import re
+
+from fastapi import Response
+from ai_engine.repository.project_registry import (
+    ProjectRegistry,
+    ProjectNotFoundError,
+)
 
 from pathlib import Path
 from threading import Lock
@@ -76,6 +83,7 @@ def api_error(
 
 def build_repository_router(
     provider: BaseModelProvider,
+    registry: ProjectRegistry | None = None,
 ) -> APIRouter:
 
     router = APIRouter(
@@ -114,6 +122,45 @@ def build_repository_router(
                 "REPOSITORY_UNAVAILABLE",
                 "Configured repository is unavailable."
             )
+
+        return analyze_root(root, request)
+
+    @router.post("/projects/{repository_id}/analyze")
+    def analyze_registered_project(
+        repository_id: str,
+        request: RepositoryAnalysisRequest,
+        response: Response,
+    ):
+
+        if registry is None:
+            raise api_error(
+                503,
+                "PROJECT_REGISTRY_UNAVAILABLE",
+                "Project registry unavailable."
+            )
+
+        if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+            raise api_error(
+                404, "PROJECT_NOT_FOUND", "Repository not found."
+            )
+
+        try:
+            root = registry.root_for_analysis(repository_id)
+        except ProjectNotFoundError:
+            raise api_error(
+                404,
+                "PROJECT_NOT_FOUND",
+                "Repository not found. Import the project again."
+            ) from None
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return analyze_root(root, request)
+
+    def analyze_root(
+        root: Path,
+        request: RepositoryAnalysisRequest,
+    ):
 
         if not analysis_lock.acquire(blocking=False):
 

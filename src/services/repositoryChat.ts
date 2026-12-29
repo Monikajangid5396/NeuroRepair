@@ -19,6 +19,7 @@ function escapeMarkdown(value: string): string {
 export async function requestRepositoryChat(
   question: string,
   signal: AbortSignal,
+  repositoryId?: string,
 ): Promise<string> {
   const text = question.trim();
 
@@ -28,7 +29,7 @@ export async function requestRepositoryChat(
 
   signal.throwIfAborted();
 
-  const result = await analyzeRepository(text, signal);
+  const result = await analyzeRepository(text, signal, repositoryId);
 
   signal.throwIfAborted();
 

@@ -10,6 +10,8 @@ import { Button, ConfirmDialog, Modal, PageHeader } from '../../components/ui/Pr
 import { repositorySchema, type RepositoryFormValues } from '../../schemas/forms';
 import type { RepositoryItem } from '../../types/domain';
 
+import { ProjectRegistryPanel } from './ProjectRegistryPanel';
+
 import { ConfiguredRepositoryAnalysis } from './ConfiguredRepositoryAnalysis';
 
 export function RepositoriesPage() {
@@ -86,6 +88,8 @@ export function RepositoriesPage() {
           records and local archive registrations.
         </span>
       </div>
+
+      <ProjectRegistryPanel />
 
       <ConfiguredRepositoryAnalysis />
 

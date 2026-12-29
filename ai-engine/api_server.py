@@ -141,8 +141,13 @@ app.include_router(
 )
 
 
+from project_api import build_project_router
+from ai_engine.repository.project_registry import ProjectRegistry
+
+project_registry = ProjectRegistry()
+
 app.include_router(
-    build_repository_router(provider)
+    build_repository_router(provider, project_registry)
 )
 
 app.include_router(
@@ -154,3 +159,8 @@ app.include_router(
 )
 
 app.include_router(build_repair_router(provider))
+
+
+app.include_router(
+    build_project_router(project_registry)
+)

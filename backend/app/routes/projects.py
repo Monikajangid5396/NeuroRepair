@@ -1,0 +1,213 @@
+import hmac
+import os
+import re
+
+import httpx
+
+from fastapi import APIRouter, HTTPException, Request, Response
+
+
+router = APIRouter(
+    prefix="/api/projects",
+    tags=["Local Projects"],
+)
+
+ENGINE_URL = "http://127.0.0.1:8001"
+MAX_UPLOAD_BODY = 3 * 1024 * 1024
+
+
+def authorize_proxy(request: Request) -> str:
+
+    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+
+    if not token:
+        raise HTTPException(503, "Project service unavailable.")
+
+    supplied = request.headers.get(
+        "X-NeuroRepair-Lab-Token", ""
+    )
+
+    if not hmac.compare_digest(
+        supplied.encode("utf-8"),
+        token.encode("utf-8"),
+    ):
+        raise HTTPException(401, "Local proxy authorization required.")
+
+    return token
+
+
+async def forward_project_request(
+    method: str,
+    endpoint: str,
+    token: str,
+    body: bytes | None = None,
+    *,
+    transport=None,
+):
+
+    try:
+
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(
+                150.0 if endpoint.endswith("/analyze") else 30.0,
+                connect=5.0,
+            ),
+            trust_env=False,
+            follow_redirects=False,
+            transport=transport,
+        ) as client:
+
+            upstream = await client.request(
+                method,
+                ENGINE_URL + endpoint,
+                headers={
+                    "X-NeuroRepair-Lab-Token": token,
+                    "Content-Type": "application/json",
+                },
+                content=body,
+            )
+
+    except httpx.TimeoutException:
+
+        raise HTTPException(
+            504, "Project service timed out."
+        ) from None
+
+    except httpx.RequestError:
+
+        raise HTTPException(
+            503, "Project service unavailable."
+        ) from None
+
+    errors = {
+        401: "Project engine authorization failed.",
+        404: "Repository not found. Import the project again.",
+        409: "Another analysis is running."
+        if endpoint.endswith("/analyze")
+        else "Project registry is full.",
+        413: "Project exceeds upload limits.",
+        415: "JSON upload required.",
+        422: "Invalid project files or metadata.",
+        503: "Project engine unavailable.",
+    }
+
+    if upstream.status_code not in (200, 201):
+
+        raise HTTPException(
+            upstream.status_code
+            if upstream.status_code in errors else 502,
+            errors.get(
+                upstream.status_code,
+                "Project engine returned an error.",
+            ),
+        )
+
+    try:
+        upstream.json()
+
+    except ValueError:
+
+        raise HTTPException(
+            502, "Invalid project engine response."
+        ) from None
+
+    return Response(
+        content=upstream.content,
+        status_code=upstream.status_code,
+        media_type="application/json",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@router.post("/register")
+async def register_project(request: Request):
+
+    token = authorize_proxy(request)
+
+    content_type = request.headers.get(
+        "content-type", ""
+    ).split(";")[0].strip().lower()
+
+    if content_type != "application/json":
+        raise HTTPException(415, "JSON upload required.")
+
+    body = bytearray()
+
+    async for chunk in request.stream():
+
+        if len(body) + len(chunk) > MAX_UPLOAD_BODY:
+            raise HTTPException(413, "Project upload too large.")
+
+        body.extend(chunk)
+
+    return await forward_project_request(
+        "POST",
+        "/api/projects/register",
+        token,
+        bytes(body),
+    )
+
+
+@router.get("")
+async def list_projects(request: Request):
+
+    token = authorize_proxy(request)
+
+    return await forward_project_request(
+        "GET",
+        "/api/projects",
+        token,
+    )
+
+
+@router.get("/{repository_id}/files")
+async def list_files(
+    repository_id: str,
+    request: Request,
+):
+
+    token = authorize_proxy(request)
+
+    if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+        raise HTTPException(404, "Repository not found.")
+
+    return await forward_project_request(
+        "GET",
+        f"/api/projects/{repository_id}/files",
+        token,
+    )
+
+
+@router.post("/{repository_id}/analyze")
+async def analyze_project(
+    repository_id: str,
+    request: Request,
+):
+
+    token = authorize_proxy(request)
+
+    if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+        raise HTTPException(404, "Repository not found.")
+
+    content_type = request.headers.get(
+        "content-type", ""
+    ).split(";")[0].strip().lower()
+
+    if content_type != "application/json":
+        raise HTTPException(415, "JSON request required.")
+
+    body = bytearray()
+
+    async for chunk in request.stream():
+
+        if len(body) + len(chunk) > 8192:
+            raise HTTPException(413, "Question is too large.")
+
+        body.extend(chunk)
+
+    return await forward_project_request(
+        "POST",
+        f"/api/repository/projects/{repository_id}/analyze",
+        token,
+        bytes(body),
+    )

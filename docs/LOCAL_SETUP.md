@@ -95,3 +95,26 @@ Never commit API keys.
 - Final browser acceptance testing remains pending.
 - Independent agent tool execution evidence remains pending.
 - Not a production-ready multi-user deployment.
+
+## Browser Project Import
+
+1. Open http://localhost:3000/repositories.
+2. Select a local folder in Local Project Registry.
+3. Review eligible Python files.
+4. Confirm the import.
+5. Select Open Repository Chat.
+6. Ask questions about the selected project.
+
+Limits:
+
+- Maximum four registered projects per server session.
+- Maximum 128 Python files per project.
+- Maximum 256 KiB per source file.
+- Maximum 2 MiB of source per project.
+- Sensitive filenames and excluded directories are filtered.
+- Filename filtering does not guarantee secret-free source.
+- Registered projects are temporary, local and analysis-only.
+- Server restart clears registered projects.
+- No automatic source execution or patch application.
+- Expired project IDs do not fall back to another repository.
+- ZIP import and general chat attachments remain incomplete.

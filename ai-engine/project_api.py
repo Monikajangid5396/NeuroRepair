@@ -1,0 +1,172 @@
+import base64
+import binascii
+import hmac
+import os
+
+from dataclasses import asdict
+
+from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from starlette.concurrency import run_in_threadpool
+
+from ai_engine.repository.project_registry import (
+    ProjectRegistry,
+    RegistryError,
+    RegistryCapacityError,
+    RegistryLimitError,
+    ProjectNotFoundError,
+    MAX_FILES,
+)
+
+
+MAX_UPLOAD_BODY = 3 * 1024 * 1024
+
+
+class UploadedSource(BaseModel):
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    relative_path: str = Field(min_length=1, max_length=240)
+    content_base64: str = Field(max_length=349528)
+
+
+class ProjectUpload(BaseModel):
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: str = Field(min_length=1, max_length=80)
+    files: list[UploadedSource] = Field(
+        min_length=1,
+        max_length=MAX_FILES,
+    )
+
+
+def require_token(request: Request):
+
+    expected = os.getenv("NEUROREPAIR_LAB_TOKEN")
+
+    if not expected:
+        raise HTTPException(
+            status_code=503,
+            detail="Project registry is not configured.",
+        )
+
+    supplied = request.headers.get("X-NeuroRepair-Lab-Token", "")
+
+    if not hmac.compare_digest(
+        supplied.encode("utf-8"),
+        expected.encode("utf-8"),
+    ):
+
+        raise HTTPException(
+            status_code=401,
+            detail="Project registry authorization required.",
+        )
+
+
+def build_project_router(registry: ProjectRegistry):
+
+    router = APIRouter(
+        prefix="/api/projects",
+        tags=["Local Project Registry"],
+    )
+
+    @router.post("/register", status_code=201)
+    async def register_project(
+        request: Request,
+        response: Response,
+    ):
+
+        require_token(request)
+
+        content_type = request.headers.get(
+            "content-type", ""
+        ).split(";")[0].strip().lower()
+
+        if content_type != "application/json":
+            raise HTTPException(415, "JSON upload required.")
+
+        body = bytearray()
+
+        async for chunk in request.stream():
+
+            if len(body) + len(chunk) > MAX_UPLOAD_BODY:
+                raise HTTPException(413, "Project upload too large.")
+
+            body.extend(chunk)
+
+        try:
+
+            upload = ProjectUpload.model_validate_json(bytes(body))
+
+            files = [
+                (
+                    item.relative_path,
+                    base64.b64decode(
+                        item.content_base64,
+                        validate=True,
+                    ),
+                )
+                for item in upload.files
+            ]
+
+        except (ValidationError, ValueError, binascii.Error):
+
+            raise HTTPException(
+                422,
+                "Invalid project upload.",
+            ) from None
+
+        try:
+
+            info = await run_in_threadpool(
+                registry.register,
+                upload.name,
+                files,
+            )
+
+        except RegistryCapacityError as error:
+            raise HTTPException(409, str(error)) from None
+
+        except RegistryLimitError as error:
+            raise HTTPException(413, str(error)) from None
+
+        except RegistryError as error:
+            raise HTTPException(422, str(error)) from None
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return asdict(info)
+
+    @router.get("")
+    def list_projects(request: Request, response: Response):
+
+        require_token(request)
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return [
+            asdict(project)
+            for project in registry.list_projects()
+        ]
+
+    @router.get("/{repository_id}/files")
+    def list_files(
+        repository_id: str,
+        request: Request,
+        response: Response,
+    ):
+
+        require_token(request)
+
+        try:
+            files = registry.list_files(repository_id)
+
+        except ProjectNotFoundError:
+            raise HTTPException(404, "Repository not found.") from None
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return [asdict(item) for item in files]
+
+    return router

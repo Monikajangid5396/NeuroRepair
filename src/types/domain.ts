@@ -205,6 +205,8 @@ export type ChatMode = 'general' | 'repository';
 
 export interface ChatMessage {
   chatMode?: ChatMode;
+  repositoryId?: string;
+  repositoryName?: string;
   id: string;
   role: 'user' | 'assistant';
   content: string;

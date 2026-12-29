@@ -1,0 +1,269 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { FolderOpen, FileCode, RefreshCw } from 'lucide-react';
+
+import {
+  selectProjectFolder,
+  registerFolder,
+  listProjects,
+  listProjectFiles,
+} from '../../services/projectApi';
+
+import type {
+  FolderSelection,
+  RegisteredProject,
+  RegisteredFile,
+} from '../../services/projectApi';
+
+export function ProjectRegistryPanel() {
+
+  const [projects, setProjects] = useState<RegisteredProject[]>([]);
+  const [selection, setSelection] = useState<FolderSelection | null>(null);
+  const [inventory, setInventory] = useState<RegisteredFile[]>([]);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+
+    const controller = new AbortController();
+
+    listProjects(controller.signal)
+      .then(setProjects)
+      .catch(err => {
+        if (err.name !== 'AbortError') {
+          setError(err.message);
+        }
+      });
+
+    return () => controller.abort();
+
+  }, []);
+
+  async function refresh() {
+
+    setBusy(true);
+    setError('');
+
+    try {
+      setProjects(await listProjects());
+      setSelected(null);
+      setInventory([]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to list projects.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit() {
+
+    if (!selection || busy) return;
+
+    setBusy(true);
+    setError('');
+
+    try {
+
+      const result = await registerFolder(selection);
+
+      setProjects(previous => [...previous, result]);
+      setSelection(null);
+
+    } catch (err) {
+
+      setError(err instanceof Error ? err.message : 'Import failed.');
+
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function viewFiles(project: RegisteredProject) {
+
+    setBusy(true);
+    setError('');
+    setSelected(null);
+    setInventory([]);
+
+    try {
+
+      const files = await listProjectFiles(project.repository_id);
+
+      setInventory(files);
+      setSelected(project.repository_id);
+
+    } catch (err) {
+
+      setError(err instanceof Error ? err.message : 'Unable to load files.');
+
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-xl border border-[var(--nr-border)] bg-[var(--nr-surface)] p-5 space-y-4">
+
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">
+          Local project registry
+        </h2>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void refresh()}
+          aria-label="Refresh registered projects"
+          className="p-2 rounded-lg border border-[var(--nr-border)]"
+        >
+          <RefreshCw className="w-4 h-4"/>
+        </button>
+      </div>
+
+      <p className="text-xs text-[var(--nr-fg-muted)]">
+        Import a folder of Python source files into an isolated session snapshot.
+        These projects are analysis-only. Server restart clears the registry.
+      </p>
+
+      <label className="block text-sm font-medium space-y-2">
+        <span className="flex items-center gap-2">
+          <FolderOpen className="w-4 h-4"/>
+          Select a local folder
+        </span>
+
+        <input
+          type="file"
+          multiple
+          disabled={busy}
+          ref={element => {
+            element?.setAttribute('webkitdirectory', '');
+          }}
+          className="block w-full text-sm"
+          onChange={event => {
+            setSelection(null);
+            setError('');
+
+            const files = Array.from(event.target.files ?? []);
+            event.target.value = '';
+
+            try {
+              setSelection(selectProjectFolder(files));
+            } catch (err) {
+              setError(err instanceof Error ? err.message : 'Invalid folder.');
+            }
+          }}
+        />
+      </label>
+
+      {selection && (
+        <div className="rounded-lg border border-[var(--nr-border)] p-3 space-y-3">
+
+          <p className="font-medium">{selection.name}</p>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            {selection.files.length} Python files · {selection.sourceBytes} bytes ·
+            {' '}{selection.skipped} excluded entries
+          </p>
+
+          <ul className="max-h-48 overflow-y-auto space-y-1 text-xs font-mono">
+            {selection.files.map(item => (
+              <li key={item.relativePath}>{item.relativePath}</li>
+            ))}
+          </ul>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            Review this list before importing.
+            Sensitive filenames are excluded, but source files may still contain secrets.
+          </p>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void submit()}
+              className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
+            >
+              {busy ? 'Importing...' : 'Import selected Python files'}
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setSelection(null)}
+              className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-sm"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <p role="alert" className="text-sm text-[var(--nr-danger)]">
+          {error}
+        </p>
+      )}
+
+      <div className="space-y-2">
+        {projects.length === 0 && (
+          <p className="text-sm text-[var(--nr-fg-muted)]">
+            No registered projects in this session.
+          </p>
+        )}
+
+        {projects.map(project => (
+          <div
+            key={project.repository_id}
+            className="rounded-lg border border-[var(--nr-border)] p-3 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="font-medium">{project.name}</p>
+                <p className="text-xs text-[var(--nr-fg-muted)]">
+                  {project.file_count} files · {project.source_bytes} bytes · Analysis-only
+                </p>
+              </div>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void viewFiles(project)}
+                className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+              >
+                View files
+              </button>
+            </div>
+
+            {selected === project.repository_id && (
+              <ul className="max-h-80 overflow-y-auto space-y-2 pt-2">
+                {inventory.map(file => (
+                  <li
+                    key={file.relative_path}
+                    className="flex items-center gap-2 text-xs"
+                  >
+                    <FileCode className="w-4 h-4 shrink-0"/>
+                    <span className="flex-1 break-all font-mono">
+                      {file.relative_path}
+                    </span>
+                    <span>{file.size_bytes} B</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            <Link
+              to={`/?repository=${encodeURIComponent(project.repository_id)}`}
+              className="inline-block rounded-lg bg-blue-600 px-3 py-2 text-xs text-white"
+            >
+              Open Repository Chat
+            </Link>
+
+            <p className="text-xs text-[var(--nr-fg-muted)]">
+              Local analysis only. Imported source is not executed.
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}

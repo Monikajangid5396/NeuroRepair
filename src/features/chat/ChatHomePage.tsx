@@ -40,6 +40,8 @@ import {
   generalChatHistory,
   MAX_REPOSITORY_QUESTION_LENGTH,
 } from '../../services/repositoryChat';
+import { listProjects } from '../../services/projectApi';
+import type { RegisteredProject } from '../../services/projectApi';
 import type { AssistantProvider } from '../../services/api';
 import { detectMessageLanguage } from '../../lib/languageDetect';
 import {
@@ -102,7 +104,40 @@ export function ChatHomePage() {
 
   const [tempMessages, setTempMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
-  const [chatMode, setChatMode] = useState<ChatMode>('general');
+  const [chatMode, setChatMode] = useState<ChatMode>(
+    searchParams.has('repository') ? 'repository' : 'general'
+  );
+
+  const [repositoryId, setRepositoryId] = useState(
+    searchParams.get('repository') || ''
+  );
+
+  const [registeredProjects, setRegisteredProjects] =
+    useState<RegisteredProject[]>([]);
+
+  const [projectListError, setProjectListError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    if (chatMode !== 'repository') return;
+
+    setProjectListError('');
+
+    listProjects(controller.signal)
+      .then(setRegisteredProjects)
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          setProjectListError(
+            error instanceof Error
+              ? error.message
+              : 'Unable to load registered projects.'
+          );
+        }
+      });
+
+    return () => controller.abort();
+  }, [chatMode]);
   const [provider, setProvider] =
     useState<AssistantProvider>('local');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
@@ -171,6 +206,13 @@ export function ChatHomePage() {
   const openConfiguredWorkspace = (
     kind: 'repository' | 'zip-repair'
   ) => {
+    if (chatMode === 'repository' && repositoryId) {
+      toast.error(
+        'Imported projects currently support Repository Chat only.'
+      );
+      return;
+    }
+
     if (attachments.length > 0) {
       toast.error(
         'Remove attachments first. File import is not connected.'
@@ -320,11 +362,30 @@ export function ChatHomePage() {
   const handleSend = async (
     overrideText?: string,
     overrideMode?: ChatMode,
+    overrideRepositoryId?: string,
   ) => {
     const text = (overrideText ?? draft).trim();
     if ((!text && attachments.length === 0) || isStreaming) return;
 
     const requestMode = overrideMode ?? chatMode;
+
+    const requestRepositoryId = requestMode === 'repository'
+      ? (overrideMode !== undefined
+          ? overrideRepositoryId || ''
+          : repositoryId)
+      : '';
+
+    const requestRepositoryName = requestRepositoryId
+      ? registeredProjects.find(
+          project => project.repository_id === requestRepositoryId
+        )?.name || requestRepositoryId
+      : undefined;
+
+    if (requestRepositoryId &&
+        !/^[0-9a-f]{32}$/.test(requestRepositoryId)) {
+      toast.error('Invalid registered project. Select it again.');
+      return;
+    }
     const requestProvider = requestMode === 'repository' ? 'local' : provider;
 
     if (requestMode === 'repository') {
@@ -369,6 +430,11 @@ export function ChatHomePage() {
     setChatMode(requestMode);
 
     if (requestMode === 'repository') {
+      setRepositoryId(requestRepositoryId);
+      if (requestRepositoryId) setWorkspacePanel('none');
+    }
+
+    if (requestMode === 'repository') {
       setProvider('local');
     }
 
@@ -379,6 +445,8 @@ export function ChatHomePage() {
       id: `u-${Date.now()}`,
       role: 'user',
       chatMode: requestMode,
+      repositoryId: requestRepositoryId || undefined,
+      repositoryName: requestRepositoryName,
       content: promptToSend,
       createdAt: new Date().toISOString(),
       attachments: sentAttachments.length ? sentAttachments : undefined,
@@ -389,6 +457,8 @@ export function ChatHomePage() {
       id: assistantId,
       role: 'assistant',
       chatMode: requestMode,
+      repositoryId: requestRepositoryId || undefined,
+      repositoryName: requestRepositoryName,
       content: '',
       createdAt: new Date().toISOString(),
       model: requestMode === 'repository'
@@ -418,7 +488,9 @@ export function ChatHomePage() {
     setIsStreaming(true);
     setStreamStatus(
       requestMode === 'repository'
-        ? 'Analyzing configured repository...'
+        ? (requestRepositoryId
+          ? 'Analyzing selected project...'
+          : 'Analyzing configured repository...')
         : 'Connecting...'
     );
 
@@ -460,6 +532,7 @@ try {
     const answer = await requestRepositoryChat(
       promptToSend,
       controller.signal,
+      requestRepositoryId || undefined,
     );
 
     appendChunk(answer);
@@ -539,7 +612,11 @@ try {
       .reverse().find(m => m.role === 'user');
 
     if (lastUser) {
-      void handleSend(lastUser.content, lastUser.chatMode ?? 'general');
+      void handleSend(
+        lastUser.content,
+        lastUser.chatMode ?? 'general',
+        lastUser.repositoryId
+      );
     }
   };
 
@@ -718,17 +795,80 @@ try {
 
         <span className="text-xs text-[var(--nr-fg-muted)]">
           {chatMode === 'repository'
-            ? 'Configured repository only. Each question is independent. Local chat history may be saved.'
+            ? 'Local repository analysis. Each question is independent. Local chat history may be saved.'
             : provider === 'local'
             ? 'Local model with conversation memory'
             : 'Current prompt only - external service, consent required'}
         </span>
       </div>
 
+      {chatMode === 'repository' && (
+        <div className="space-y-2 px-1">
+          <label className="block text-xs font-medium">
+            Source repository
+          </label>
+
+          <select
+            aria-label="Source repository"
+            value={repositoryId}
+            disabled={isStreaming}
+            onChange={event => {
+              setRepositoryId(event.target.value);
+              setWorkspacePanel('none');
+            }}
+            className="w-full rounded-lg border border-[var(--nr-border)] bg-[var(--nr-surface)] px-3 py-2 text-sm"
+          >
+            <option value="">
+              Server-configured repository
+            </option>
+
+            {repositoryId &&
+             !registeredProjects.some(
+               project => project.repository_id === repositoryId
+             ) && (
+              <option value={repositoryId}>
+                Selected project — session may have expired
+              </option>
+            )}
+
+            {registeredProjects.map(project => (
+              <option
+                key={project.repository_id}
+                value={project.repository_id}
+              >
+                {project.name} — {project.file_count} Python files
+              </option>
+            ))}
+          </select>
+
+          {projectListError && (
+            <p role="alert" className="text-xs text-red-500">
+              {projectListError}
+            </p>
+          )}
+
+          {repositoryId && (
+            <p className="text-xs text-[var(--nr-fg-muted)]">
+              Imported project: local analysis only.
+              No automatic fallback or source execution.
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={isStreaming}
+            onClick={() => navigate('/repositories')}
+            className="text-xs text-blue-500"
+          >
+            Import another project
+          </button>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-2 px-1">
         <button
           type="button"
-          disabled={isStreaming}
+          disabled={isStreaming || (chatMode === 'repository' && Boolean(repositoryId))}
           onClick={() => openConfiguredWorkspace('repository')}
           className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs disabled:opacity-50"
         >
@@ -737,7 +877,7 @@ try {
 
         <button
           type="button"
-          disabled={isStreaming}
+          disabled={isStreaming || (chatMode === 'repository' && Boolean(repositoryId))}
           onClick={() => openConfiguredWorkspace('zip-repair')}
           className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs disabled:opacity-50"
         >
@@ -771,7 +911,7 @@ try {
           rows={hasMessages ? 1 : 2}
           placeholder={
             chatMode === 'repository'
-              ? 'Ask about the configured Python repository...'
+              ? 'Ask about the selected Python repository...'
               : t(locale, 'home.placeholder')
           }
           aria-label="Message input"
@@ -1106,7 +1246,11 @@ try {
                             e.preventDefault();
                             const trimmed = editingText.trim();
                             setEditingMsgId(null);
-                            if (trimmed) void handleSend(trimmed, msg.chatMode ?? 'general');
+                            if (trimmed) void handleSend(
+                              trimmed,
+                              msg.chatMode ?? 'general',
+                              msg.repositoryId
+                            );
                           }}
                         >
                           <textarea
@@ -1263,6 +1407,9 @@ try {
                         {msg.chatMode === 'repository' && (
                           <div className="text-xs text-[var(--nr-fg-muted)]">
                             Repository Chat · Local analysis
+                            {msg.repositoryName
+                              ? ` · ${msg.repositoryName}`
+                              : ' · Configured repository'}
                           </div>
                         )}
                         {msg.content ? (
@@ -1366,7 +1513,8 @@ try {
       </div>
 
       {/* Optional Contextual Right-Side Panel (hidden unless needed!) */}
-      {workspacePanel !== 'none' && (
+      {workspacePanel !== 'none' &&
+       !(chatMode === 'repository' && repositoryId) && (
         <ContextualWorkspacePanel
           key={`${workspaceScope}:${workspacePanel}:${activeWorkspaceSeed?.id ?? 'blank'}`}
           kind={workspacePanel}

@@ -188,6 +188,15 @@ async function startServer() {
           headers: {
             'Content-Type': 'application/json',
             Accept: req.get('accept') || 'application/json',
+            ...(
+              endpoint === '/api/projects' ||
+              endpoint.startsWith('/api/projects/')
+                ? {
+                    'X-NeuroRepair-Lab-Token':
+                      process.env.NEUROREPAIR_LAB_TOKEN || '',
+                  }
+                : {}
+            ),
             ...(endpoint === '/api/cloud/assistant/chat'
               ? { 'X-NeuroRepair-Cloud': '1' }
               : {}),
@@ -273,6 +282,76 @@ async function startServer() {
     });
 
   });
+
+  app.post(
+    '/neurorepair-local-api/api/projects/register',
+    (req, res) => {
+      if (
+        !req.get('origin') ||
+        req.get('X-NeuroRepair-Project') !== '1'
+      ) {
+        res.status(403).json({
+          detail: 'Explicit local project import required.',
+        });
+        return;
+      }
+
+      return forwardLocalRequest(
+        req, res, '/api/projects/register'
+      );
+    }
+  );
+
+  app.get(
+    '/neurorepair-local-api/api/projects',
+    (req, res) =>
+      forwardLocalRequest(req, res, '/api/projects')
+  );
+
+  app.get(
+    '/neurorepair-local-api/api/projects/:repositoryId/files',
+    (req, res) => {
+
+      const id = req.params.repositoryId;
+
+      if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) {
+        res.status(404).json({ detail: 'Repository not found.' });
+        return;
+      }
+
+      return forwardLocalRequest(
+        req, res, `/api/projects/${id}/files`
+      );
+    }
+  );
+
+  app.post(
+    '/neurorepair-local-api/api/projects/:repositoryId/analyze',
+    (req, res) => {
+
+      const id = req.params.repositoryId;
+
+      if (!req.get('origin') ||
+          req.get('X-NeuroRepair-Project') !== '1') {
+        res.status(403).json({
+          detail: 'Explicit local project analysis required.',
+        });
+        return;
+      }
+
+      if (typeof id !== 'string' ||
+          !/^[0-9a-f]{32}$/.test(id)) {
+        res.status(404).json({
+          detail: 'Repository not found.',
+        });
+        return;
+      }
+
+      return forwardLocalRequest(
+        req, res, `/api/projects/${id}/analyze`
+      );
+    }
+  );
 
   app.get('/neurorepair-local-api/health', (req, res) =>
     forwardLocalRequest(req, res, '/health')

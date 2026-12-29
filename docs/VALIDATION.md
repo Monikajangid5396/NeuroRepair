@@ -144,3 +144,33 @@ Cloud consent remains required for external AI requests.
 Limitations: repository questions are independent, imported
 repositories remain analysis-only, and irrelevant retrieved
 evidence may still consume context budget.
+
+## Multi-Project Registry and Repository Chat Validation
+
+| Suite | Passed |
+|---|---:|
+| AI Engine | 397 |
+| Backend | 64 |
+| Frontend | 31 |
+| Repository Import | 7 |
+| Total | 499 |
+
+Additional verified results:
+
+- TypeScript type checking passed.
+- Production build passed.
+- Browser folder import passed.
+- Imported source SHA-256 fingerprints matched.
+- Untrusted origin and unauthorized API requests were rejected.
+- Two projects with identical filenames and function names
+  produced different source-grounded AST analysis results.
+- Unknown repository IDs were rejected without fallback.
+- Browser Repository Chat was demonstrated on Addition_Project.
+- Repository selection and regeneration retain project identifiers
+  in implementation; full browser regeneration verification is pending.
+- Imported repositories remain analysis-only.
+- Existing cloud inference was not repeated in this checkpoint.
+
+Known limitations remain: session-only project storage,
+preview-only general chat attachments, incomplete ZIP import,
+and no imported-repository execution verification.

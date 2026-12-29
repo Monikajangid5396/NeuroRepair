@@ -39,14 +39,27 @@ export interface RepositoryAnalysisResult {
 export async function analyzeRepository(
   question: string,
   signal?: AbortSignal,
+  repositoryId?: string,
 ): Promise<RepositoryAnalysisResult> {
 
+  if (repositoryId !== undefined &&
+      !/^[0-9a-f]{32}$/.test(repositoryId)) {
+    throw new Error('Invalid registered repository ID.');
+  }
+
+  const endpoint = repositoryId === undefined
+    ? '/neurorepair-local-api/api/repository/analyze'
+    : `/neurorepair-local-api/api/projects/${repositoryId}/analyze`;
+
   const response = await fetch(
-    '/neurorepair-local-api/api/repository/analyze',
+    endpoint,
     {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        ...(repositoryId === undefined ? {} : {
+          'X-NeuroRepair-Project': '1',
+        }),
       },
       body: JSON.stringify({
         question,
