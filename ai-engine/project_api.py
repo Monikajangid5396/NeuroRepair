@@ -14,6 +14,7 @@ from ai_engine.repository.project_registry import (
     ProjectRegistry,
     RegistryError,
     RegistryCapacityError,
+    DuplicateProjectError,
     RegistryLimitError,
     ProjectNotFoundError,
     MAX_FILES,
@@ -182,6 +183,21 @@ def build_project_router(registry: ProjectRegistry):
                 files,
             )
 
+        except DuplicateProjectError as error:
+
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "DUPLICATE_PROJECT",
+                    "message": str(error),
+                    "existing_projects": [
+                        asdict(project)
+                        for project in error.existing_projects
+                    ],
+                },
+                headers={"Cache-Control": "no-store"},
+            ) from None
+
         except RegistryCapacityError as error:
             raise HTTPException(409, str(error)) from None
 
@@ -241,6 +257,21 @@ def build_project_router(registry: ProjectRegistry):
                 upload.name,
                 data,
             )
+
+        except DuplicateProjectError as error:
+
+            raise HTTPException(
+                status_code=409,
+                detail={
+                    "code": "DUPLICATE_PROJECT",
+                    "message": str(error),
+                    "existing_projects": [
+                        asdict(project)
+                        for project in error.existing_projects
+                    ],
+                },
+                headers={"Cache-Control": "no-store"},
+            ) from None
 
         except RegistryCapacityError as error:
             raise HTTPException(409, str(error)) from None

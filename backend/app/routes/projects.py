@@ -36,6 +36,89 @@ def authorize_proxy(request: Request) -> str:
     return token
 
 
+def validate_duplicate_response(data):
+
+    if not isinstance(data, dict):
+        return None
+
+    detail = data.get("detail")
+
+    if (
+        not isinstance(detail, dict)
+        or detail.get("code") != "DUPLICATE_PROJECT"
+    ):
+        return None
+
+    projects = detail.get("existing_projects")
+
+    if (
+        not isinstance(projects, list)
+        or not 1 <= len(projects) <= 4
+    ):
+        raise HTTPException(
+            502, "Invalid duplicate-project response."
+        )
+
+    validated = []
+    ids = set()
+    names = set()
+
+    for item in projects:
+
+        if not isinstance(item, dict):
+            raise HTTPException(
+                502, "Invalid duplicate-project response."
+            )
+
+        repository_id = item.get("repository_id")
+        name = item.get("name")
+        file_count = item.get("file_count")
+        source_bytes = item.get("source_bytes")
+
+        if (
+            not isinstance(repository_id, str)
+            or not re.fullmatch(r"[0-9a-f]{32}", repository_id)
+            or repository_id in ids
+            or not isinstance(name, str)
+            or not 1 <= len(name) <= 80
+            or not name.strip()
+            or any(not char.isprintable() for char in name)
+            or type(file_count) is not int
+            or not 1 <= file_count <= 128
+            or type(source_bytes) is not int
+            or not 0 <= source_bytes <= 2 * 1024 * 1024
+            or item.get("mode") != "analysis-only"
+            or item.get("execution_enabled") is not False
+        ):
+            raise HTTPException(
+                502, "Invalid duplicate-project response."
+            )
+
+        ids.add(repository_id)
+        names.add(name)
+
+        validated.append({
+            "repository_id": repository_id,
+            "name": name,
+            "file_count": file_count,
+            "source_bytes": source_bytes,
+            "mode": "analysis-only",
+            "execution_enabled": False,
+        })
+
+    if len(names) != 1:
+
+        raise HTTPException(
+            502, "Inconsistent duplicate-project response."
+        )
+
+    return {
+        "code": "DUPLICATE_PROJECT",
+        "message": "An identical project is already registered.",
+        "existing_projects": validated,
+    }
+
+
 async def forward_project_request(
     method: str,
     endpoint: str,
@@ -95,6 +178,35 @@ async def forward_project_request(
         422: "Invalid project files or metadata.",
         503: "Project engine unavailable.",
     }
+
+    if (
+        upstream.status_code == 409
+        and method == "POST"
+        and endpoint in (
+            "/api/projects/register",
+            "/api/projects/register-zip",
+        )
+    ):
+
+        try:
+
+            data = upstream.json()
+
+        except ValueError:
+
+            raise HTTPException(
+                502, "Invalid project engine response."
+            ) from None
+
+        duplicate = validate_duplicate_response(data)
+
+        if duplicate is not None:
+
+            raise HTTPException(
+                409,
+                detail=duplicate,
+                headers={"Cache-Control": "no-store"},
+            )
 
     if upstream.status_code not in (200, 201):
 

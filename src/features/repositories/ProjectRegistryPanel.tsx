@@ -12,6 +12,9 @@ import {
   renameProject,
   deleteProject,
   listProjectFiles,
+  DuplicateProjectError,
+  projectDisplayName,
+  mergeRegisteredProjects,
 } from '../../services/projectApi';
 
 import type {
@@ -35,6 +38,9 @@ export function ProjectRegistryPanel() {
   const [deleting, setDeleting] =
     useState<string | null>(null);
   const [notice, setNotice] = useState('');
+
+  const [duplicateProjects, setDuplicateProjects] =
+    useState<RegisteredProject[]>([]);
 
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
   const [selection, setSelection] = useState<FolderSelection | null>(null);
@@ -70,6 +76,7 @@ export function ProjectRegistryPanel() {
 
   async function refresh() {
 
+    setDuplicateProjects([]);
     setBusy(true);
     setError('');
 
@@ -109,13 +116,36 @@ export function ProjectRegistryPanel() {
         ? await registerArchive(archiveSelection)
         : await registerFolder(selection!);
 
-      setProjects(previous => [...previous, result]);
+      setProjects(previous =>
+        mergeRegisteredProjects(previous, [result])
+      );
+
+      setDuplicateProjects([]);
+      setNotice('Project imported successfully.');
       setSelection(null);
       setArchiveSelection(null);
 
     } catch (err) {
 
-      setError(err instanceof Error ? err.message : 'Import failed.');
+      if (err instanceof DuplicateProjectError) {
+
+        setProjects(previous =>
+          mergeRegisteredProjects(previous, err.projects)
+        );
+
+        setDuplicateProjects(err.projects);
+        setSelection(null);
+        setArchiveSelection(null);
+        setNotice('');
+
+      } else {
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : 'Import failed.'
+        );
+      }
 
     } finally {
       setBusy(false);
@@ -125,6 +155,8 @@ export function ProjectRegistryPanel() {
   async function saveName(project: RegisteredProject) {
 
     if (busy || !newName.trim()) return;
+
+    setDuplicateProjects([]);
 
     setBusy(true);
     setError('');
@@ -176,6 +208,8 @@ export function ProjectRegistryPanel() {
     try {
 
       await deleteProject(project.repository_id);
+
+      setDuplicateProjects([]);
 
       setDeleting(null);
 
@@ -305,6 +339,7 @@ export function ProjectRegistryPanel() {
           onChange={event => {
             setSelection(null);
             setArchiveSelection(null);
+            setDuplicateProjects([]);
             setError('');
 
             const files = Array.from(event.target.files ?? []);
@@ -333,6 +368,7 @@ export function ProjectRegistryPanel() {
 
             setSelection(null);
             setArchiveSelection(null);
+            setDuplicateProjects([]);
             setError('');
 
             if (!file) return;
@@ -434,6 +470,48 @@ export function ProjectRegistryPanel() {
         </div>
       )}
 
+      {duplicateProjects.length > 0 && (
+        <section
+          aria-label="Existing identical projects"
+          className="rounded-lg border border-amber-500/50 p-3 space-y-3"
+        >
+          <p className="text-sm font-semibold">
+            Identical project already registered
+          </p>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            No duplicate was created. Select an existing snapshot.
+          </p>
+
+          {duplicateProjects.map(project => (
+            <div
+              key={project.repository_id}
+              className="space-y-2 rounded-lg border border-[var(--nr-border)] p-3"
+            >
+              <p className="text-sm">{project.name}</p>
+              <p className="text-xs font-mono break-all">
+                {project.repository_id}
+              </p>
+
+              <Link
+                to={`/?repository=${encodeURIComponent(project.repository_id)}`}
+                className="inline-block rounded-lg bg-blue-600 px-3 py-2 text-xs text-white"
+              >
+                Use existing project
+              </Link>
+            </div>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setDuplicateProjects([])}
+            className="text-xs underline"
+          >
+            Dismiss
+          </button>
+        </section>
+      )}
+
       {notice && (
         <p role="status" className="text-sm text-[var(--nr-fg-muted)]">
           {notice}
@@ -460,7 +538,9 @@ export function ProjectRegistryPanel() {
           >
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="font-medium">{project.name}</p>
+                <p className="font-medium break-all">
+                  {projectDisplayName(project, projects)}
+                </p>
                 <p className="text-xs text-[var(--nr-fg-muted)]">
                   {project.file_count} files · {project.source_bytes} bytes · Analysis-only
                 </p>

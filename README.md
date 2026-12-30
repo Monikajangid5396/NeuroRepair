@@ -90,11 +90,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 501 |
-| Backend | 80 |
-| Frontend | 85 |
+| AI engine | 517 |
+| Backend | 85 |
+| Frontend | 94 |
 | Repository import | 7 |
-| Total | 673 |
+| Total | 703 |
 
 TypeScript and production build passed.
 
@@ -374,3 +374,49 @@ Python execution or Docker-based execution verification.
 
 LLM diagnoses may still contain incorrect reasoning. Behavioral
 checks validate supplied examples, not general program correctness.
+
+## Intelligent Project Identity Management
+
+NeuroRepair calculates deterministic SHA-256 project fingerprints
+from sorted relative file paths, file sizes and source hashes.
+
+### Implemented capabilities
+
+- Exact duplicate detection using project name and source fingerprint.
+- Concurrent duplicate registration protection.
+- Duplicate detection before capacity rejection.
+- Distinct identities for same-name projects with different source.
+- Independent identities for identical code under different names.
+- Fingerprint reconstruction after persistent storage restoration.
+- Existing repository IDs and legacy duplicate records preserved.
+- Structured duplicate-project API responses.
+- Validated metadata forwarding through the backend proxy.
+- Explicit existing-project selection interface.
+- Distinguishable labels for same-name source snapshots.
+
+### Live validation
+
+Two projects with the same name and the same filename, shared.py,
+were imported. One contained addition and the other multiplication.
+
+Duplicate registration returned HTTP 409 with the respective
+existing repository ID. Project inventory remained unchanged.
+
+Both source SHA-256 fingerprints matched their original files.
+Repository analysis correctly distinguished addition from
+multiplication.
+
+Browser display of distinct repository identifiers was observed.
+The reuse interface is implemented and client-tested.
+
+### Team responsibilities
+
+Person 1: AI engine, project fingerprinting, persistent identity,
+source integrity and registry security tests.
+
+Person 2: API integration, frontend project selection, duplicate
+metadata validation and client regression testing.
+
+Imported projects remain local and analysis-only. Duplicate handling
+does not execute source code, overwrite existing projects or
+automatically merge historical records.

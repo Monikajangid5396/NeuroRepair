@@ -370,3 +370,40 @@ Known limitations:
 - Duplicate project display names can cause user confusion.
 - LLM explanations can contain arithmetic or reasoning mistakes.
 - Restricted behavioral checks are not execution verification.
+
+## Project Identity and Duplicate Import Validation
+
+Automated identity coverage:
+
+- Deterministic ordering of source manifests.
+- Exact duplicate rejection.
+- Different source and path differentiation.
+- Same-source distinct-name identity preservation.
+- Concurrent duplicate registration protection.
+- Full-capacity duplicate detection.
+- Persistent restart fingerprint recovery.
+- Rename and deletion identity behavior.
+- Legacy duplicate storage compatibility.
+
+API and frontend coverage:
+
+- Structured duplicate-project conflicts.
+- ZIP and folder identity equivalence.
+- Unauthorized duplicate discovery rejection.
+- Capacity errors distinguished from duplicates.
+- Invalid and ambiguous duplicate metadata rejection.
+- Exact repository ID preservation.
+- Same-name project label differentiation.
+
+Live acceptance:
+
+- Addition and multiplication projects used identical display
+  names and filenames.
+- Both original source fingerprints were preserved.
+- Duplicate requests returned existing repository identifiers.
+- Registry inventory remained unchanged after duplicate requests.
+- Repository analysis remained isolated.
+- Distinct identifiers were visible on the repository page.
+
+No arbitrary Python execution or automatic source modification
+was performed.

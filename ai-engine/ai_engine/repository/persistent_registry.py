@@ -226,6 +226,7 @@ class PersistentProjectRegistry(ProjectRegistry):
             document["name"],
             files,
             record.stem,
+            allow_existing_snapshot=True,
         )
 
     def _save(

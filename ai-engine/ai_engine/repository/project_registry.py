@@ -38,6 +38,17 @@ class ProjectNotFoundError(RegistryError):
     pass
 
 
+class DuplicateProjectError(RegistryError):
+
+    def __init__(self, existing_projects):
+
+        super().__init__(
+            "An identical project is already registered."
+        )
+
+        self.existing_projects = tuple(existing_projects)
+
+
 @dataclass(frozen=True)
 class RegisteredFile:
     relative_path: str
@@ -60,6 +71,43 @@ class _Project:
     info: ProjectInfo
     root: Path
     files: tuple[RegisteredFile, ...]
+    source_fingerprint: str
+
+
+def calculate_project_fingerprint(
+    files: tuple[RegisteredFile, ...],
+) -> str:
+
+    digest = hashlib.sha256()
+
+    digest.update(b"NEUROREPAIR_PROJECT_V1\x00")
+
+    digest.update(
+        len(files).to_bytes(4, "big")
+    )
+
+    for item in sorted(
+        files,
+        key=lambda value: value.relative_path,
+    ):
+
+        path = item.relative_path.encode("utf-8")
+
+        digest.update(
+            len(path).to_bytes(4, "big")
+        )
+
+        digest.update(path)
+
+        digest.update(
+            item.size_bytes.to_bytes(8, "big")
+        )
+
+        digest.update(
+            bytes.fromhex(item.sha256)
+        )
+
+    return digest.hexdigest()
 
 
 def validate_relative_path(path: str) -> tuple[str, ...]:
@@ -154,6 +202,8 @@ class ProjectRegistry:
         name: str,
         files: list[tuple[str, bytes]],
         repository_id: str,
+        *,
+        allow_existing_snapshot: bool = False,
     ) -> ProjectInfo:
 
         name = validate_project_name(name)
@@ -190,16 +240,45 @@ class ProjectRegistry:
 
             prepared.append((relative_path, parts, raw))
 
-        with self._lock:
+        manifest = tuple(
+            RegisteredFile(
+                relative_path,
+                len(raw),
+                hashlib.sha256(raw).hexdigest(),
+            )
+            for relative_path, _, raw in prepared
+        )
 
-            if len(self._projects) + len(self._retired) >= MAX_PROJECTS:
-                raise RegistryCapacityError("Project registry is full.")
+        fingerprint = calculate_project_fingerprint(
+            manifest
+        )
+
+        with self._lock:
 
             if (
                 repository_id in self._projects
                 or repository_id in self._retired
             ):
                 raise RegistryError("Duplicate repository identifier.")
+
+            if not allow_existing_snapshot:
+
+                matches = tuple(
+                    item.info
+                    for item in self._projects.values()
+                    if item.info.name == name
+                    and item.source_fingerprint == fingerprint
+                )
+
+                if matches:
+
+                    raise DuplicateProjectError(matches)
+
+            if len(self._projects) + len(self._retired) >= MAX_PROJECTS:
+
+                raise RegistryCapacityError(
+                    "Project registry is full."
+                )
 
             root = self._root / repository_id
             root.mkdir(mode=0o700)
@@ -262,6 +341,7 @@ class ProjectRegistry:
                 info=info,
                 root=root,
                 files=tuple(registered_files),
+                source_fingerprint=fingerprint,
             )
 
             return info
@@ -286,6 +366,14 @@ class ProjectRegistry:
 
         with self._lock:
             return self._get(repository_id).files
+
+    def project_fingerprint(self, repository_id: str) -> str:
+
+        with self._lock:
+
+            return self._get(
+                repository_id
+            ).source_fingerprint
 
     def root_for_analysis(self, repository_id: str) -> Path:
 

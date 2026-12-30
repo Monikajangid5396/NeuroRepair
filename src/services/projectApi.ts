@@ -186,13 +186,92 @@ function encodeBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+export class DuplicateProjectError extends Error {
+
+  constructor(
+    public readonly projects: RegisteredProject[],
+  ) {
+    super('An identical project is already registered.');
+    this.name = 'DuplicateProjectError';
+  }
+}
+
+export function projectDisplayName(
+  project: RegisteredProject,
+  projects: RegisteredProject[],
+): string {
+
+  const ambiguous = projects.some(item =>
+    item.repository_id !== project.repository_id &&
+    item.name === project.name
+  );
+
+  return ambiguous
+    ? `${project.name} · ${project.repository_id}`
+    : project.name;
+}
+
+export function mergeRegisteredProjects(
+  current: RegisteredProject[],
+  incoming: RegisteredProject[],
+): RegisteredProject[] {
+
+  const projects = new Map(
+    current.map(item => [item.repository_id, item])
+  );
+
+  for (const item of incoming) {
+    projects.set(item.repository_id, item);
+  }
+
+  return [...projects.values()];
+}
+
 async function projectRequest(
   endpoint: string,
   options?: RequestInit,
+  expectedProjectName?: string,
 ) {
 
   const response = await fetch(PREFIX + endpoint, options);
   const data = await response.json().catch(() => null);
+
+  if (
+    response.status === 409 &&
+    expectedProjectName !== undefined &&
+    (endpoint === '/register' ||
+      endpoint === '/register-zip') &&
+    data?.detail?.code === 'DUPLICATE_PROJECT'
+  ) {
+
+    const candidates = data.detail.existing_projects;
+
+    if (
+      !Array.isArray(candidates) ||
+      candidates.length < 1 ||
+      candidates.length > 4
+    ) {
+      throw new Error('Invalid duplicate-project response.');
+    }
+
+    const projects = candidates.map(validateProject);
+
+    if (
+      new Set(projects.map(item => item.repository_id)).size
+        !== projects.length ||
+      projects.some(item =>
+        item.name !== expectedProjectName.trim() ||
+        item.file_count < 1 ||
+        item.file_count > 128 ||
+        item.source_bytes < 0 ||
+        item.source_bytes > 2 * 1024 * 1024
+      )
+    ) {
+      throw new Error('Invalid duplicate-project response.');
+    }
+
+    throw new DuplicateProjectError(projects);
+  }
 
   if (!response.ok) {
     throw new Error(
@@ -211,6 +290,7 @@ function validateProject(data: unknown): RegisteredProject {
 
   if (
     !item ||
+    typeof item.repository_id !== 'string' ||
     !/^[0-9a-f]{32}$/.test(item.repository_id) ||
     typeof item.name !== 'string' ||
     !Number.isInteger(item.file_count) ||
@@ -293,7 +373,7 @@ export async function registerFolder(
       name: selection.name,
       files,
     }),
-  });
+  }, selection.name);
 
   return validateProject(result);
 }
@@ -386,7 +466,7 @@ export async function registerArchive(
       name: validated.name,
       archive_base64: encodeBase64(bytes),
     }),
-  });
+  }, validated.name);
 
   return validateProject(result);
 }

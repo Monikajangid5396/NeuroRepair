@@ -48,6 +48,9 @@ import {
   selectProjectArchive,
   registerArchive,
   registerFolder,
+  DuplicateProjectError,
+  projectDisplayName,
+  mergeRegisteredProjects,
 } from '../../services/projectApi';
 
 import type {
@@ -126,6 +129,9 @@ export function ChatHomePage() {
   );
 
   const [registeredProjects, setRegisteredProjects] =
+    useState<RegisteredProject[]>([]);
+
+  const [duplicateProjects, setDuplicateProjects] =
     useState<RegisteredProject[]>([]);
 
   const [projectListError, setProjectListError] = useState('');
@@ -222,6 +228,7 @@ export function ChatHomePage() {
 
   useEffect(() => {
     setWorkspaceSeed(null);
+    setDuplicateProjects([]);
   }, [workspaceScope]);
 
   useEffect(() => {
@@ -234,7 +241,12 @@ export function ChatHomePage() {
     kind: 'repository' | 'zip-repair'
   ) => {
 
-    if (sourceSelection || archiveSelection || sourceImportRef.current) {
+    if (
+      sourceSelection ||
+      archiveSelection ||
+      duplicateProjects.length > 0 ||
+      sourceImportRef.current
+    ) {
       toast.error('Complete the source import first.');
       return;
     }
@@ -306,6 +318,7 @@ export function ChatHomePage() {
       isStreaming ||
       sourceSelection ||
       archiveSelection ||
+      duplicateProjects.length > 0 ||
       sourceImportRef.current ||
       attachments.length > 0
     ) {
@@ -404,6 +417,15 @@ export function ChatHomePage() {
 
   const handleFiles = async (files: File[], options?: { isLivePhoto?: boolean }) => {
     if (!files.length) return;
+
+    if (duplicateProjects.length > 0) {
+
+      toast.error(
+        'Select or dismiss the existing project first.'
+      );
+
+      return;
+    }
 
     if (isStreaming || sourceImportRef.current) {
       toast.error('Wait for the current operation to finish.');
@@ -521,6 +543,31 @@ export function ChatHomePage() {
     }
   };
 
+  const useImportedProject = (
+    project: RegisteredProject,
+    reused: boolean,
+  ) => {
+
+    setRegisteredProjects(previous =>
+      mergeRegisteredProjects(previous, [project])
+    );
+
+    setRepositoryId(project.repository_id);
+    setChatMode('repository');
+    setProvider('local');
+    setWorkspacePanel('none');
+
+    setSourceSelection(null);
+    setArchiveSelection(null);
+    setDuplicateProjects([]);
+
+    toast.success(
+      reused
+        ? 'Existing project selected.'
+        : 'Project imported. Ask a question in Repository Chat.'
+    );
+  };
+
   const importChatSources = async () => {
 
     if ((!sourceSelection && !archiveSelection) || isStreaming ||
@@ -551,32 +598,24 @@ export function ChatHomePage() {
         ? await registerArchive(archiveSelection)
         : await registerFolder(sourceSelection!);
 
-      setRegisteredProjects(previous => [
-        ...previous.filter(item =>
-          item.repository_id !== project.repository_id
-        ),
-        project,
-      ]);
-
-      setRepositoryId(project.repository_id);
-      setChatMode('repository');
-      setProvider('local');
-      setWorkspacePanel('none');
-
-      setSourceSelection(null);
-      setArchiveSelection(null);
-
-      toast.success(
-        'Project imported. Ask a question in Repository Chat.'
-      );
+      useImportedProject(project, false);
 
     } catch (error) {
 
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : 'Local source import failed.'
-      );
+      if (error instanceof DuplicateProjectError) {
+
+        setDuplicateProjects(error.projects);
+        setSourceSelection(null);
+        setArchiveSelection(null);
+
+      } else {
+
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : 'Local source import failed.'
+        );
+      }
 
     } finally {
 
@@ -595,7 +634,12 @@ export function ChatHomePage() {
     overrideMode?: ChatMode,
     overrideRepositoryId?: string,
   ) => {
-    if (sourceSelection || archiveSelection || sourceImportRef.current) {
+    if (
+      sourceSelection ||
+      archiveSelection ||
+      duplicateProjects.length > 0 ||
+      sourceImportRef.current
+    ) {
       toast.error(
         'Confirm or cancel the Python source import first.'
       );
@@ -922,6 +966,50 @@ try {
         </div>
       )}
 
+      {duplicateProjects.length > 0 && (
+        <section
+          aria-label="Select an identical project"
+          className="rounded-xl border border-amber-500/50 p-4 space-y-3"
+        >
+          <p className="text-sm font-semibold">
+            Identical project already registered
+          </p>
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            Choose the exact existing snapshot. No duplicate was created.
+          </p>
+
+          {duplicateProjects.map(project => (
+            <div
+              key={project.repository_id}
+              className="rounded-lg border border-[var(--nr-border)] p-3 space-y-2"
+            >
+              <p className="text-sm">{project.name}</p>
+
+              <p className="text-xs font-mono break-all">
+                {project.repository_id}
+              </p>
+
+              <button
+                type="button"
+                disabled={isStreaming || sourceImportBusy}
+                onClick={() => useImportedProject(project, true)}
+                className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white disabled:opacity-50"
+              >
+                Use existing project
+              </button>
+            </div>
+          ))}
+
+          <button
+            type="button"
+            onClick={() => setDuplicateProjects([])}
+            className="text-xs underline"
+          >
+            Cancel
+          </button>
+        </section>
+      )}
+
       {archiveSelection && (
         <section className="rounded-xl border border-[var(--nr-border)] p-4 space-y-3">
 
@@ -1196,7 +1284,7 @@ try {
                 key={project.repository_id}
                 value={project.repository_id}
               >
-                {project.name} — {project.file_count} Python files
+                {projectDisplayName(project, registeredProjects)} — {project.file_count} Python files
               </option>
             ))}
           </select>

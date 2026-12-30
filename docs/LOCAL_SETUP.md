@@ -231,3 +231,19 @@ when the current repository selection has changed.
 
 Older messages without validated citation and linkage metadata
 require a fresh repository question.
+
+## Duplicate Project Management
+
+Import Python folders, attachments or ZIP archives normally.
+
+An import with the same normalized project name and identical
+source fingerprint returns a duplicate notification.
+
+Select an existing project explicitly rather than creating a
+second identical snapshot.
+
+Projects with the same name but different content retain
+separate repository IDs. Their labels include those identifiers
+when the names would otherwise be ambiguous.
+
+Existing duplicate records are not automatically deleted.
