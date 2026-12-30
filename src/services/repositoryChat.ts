@@ -21,6 +21,24 @@ export async function requestRepositoryChat(
   signal: AbortSignal,
   repositoryId?: string,
 ): Promise<string> {
+
+  const result = await requestRepositoryChatResult(
+    question,
+    signal,
+    repositoryId,
+  );
+
+  return result.content;
+}
+
+export async function requestRepositoryChatResult(
+  question: string,
+  signal: AbortSignal,
+  repositoryId?: string,
+): Promise<{
+  content: string;
+  hasCitedEvidence: boolean;
+}> {
   const text = question.trim();
 
   if (!text || text.length > MAX_REPOSITORY_QUESTION_LENGTH) {
@@ -74,9 +92,12 @@ export async function requestRepositoryChat(
     (cited.has(item.evidence_id) ? ' (cited)' : ' (retrieved, not cited)')
   );
 
-  return [
-    result.answer.trim(),
-    '### Retrieved source evidence',
-    evidence.join('\n') || 'No source evidence was returned.',
-  ].join('\n\n');
+  return {
+    content: [
+      result.answer.trim(),
+      '### Retrieved source evidence',
+      evidence.join('\n') || 'No source evidence was returned.',
+    ].join('\n\n'),
+    hasCitedEvidence: cited.size > 0,
+  };
 }

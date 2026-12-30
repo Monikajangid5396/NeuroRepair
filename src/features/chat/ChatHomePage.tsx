@@ -36,8 +36,9 @@ import { useWorkspaceStore } from '../../stores/workspaceStore';
 import { useUiStore } from '../../stores/uiStore';
 import { t } from '../../lib/i18n';
 import { streamAssistantChat } from '../../services/api';
+import { buildChatRepairDraft } from '../../services/chatRepairDraft';
 import {
-  requestRepositoryChat,
+  requestRepositoryChatResult,
   generalChatHistory,
   MAX_REPOSITORY_QUESTION_LENGTH,
 } from '../../services/repositoryChat';
@@ -298,6 +299,51 @@ export function ChatHomePage() {
     setWorkspacePanel(kind);
   };
 
+
+  const openMessageRepair = (assistantId: string) => {
+
+    if (
+      isStreaming ||
+      sourceSelection ||
+      archiveSelection ||
+      sourceImportRef.current ||
+      attachments.length > 0
+    ) {
+      toast.error(
+        'Finish the current operation or remove pending attachments.'
+      );
+      return;
+    }
+
+    const repair = buildChatRepairDraft(
+      messages,
+      assistantId,
+    );
+
+    if (!repair) {
+      toast.error('No valid project repair context is available.');
+      return;
+    }
+
+    const currentProject = registeredProjects.find(
+      project => project.repository_id === repair.repositoryId
+    );
+
+    setWorkspaceSeed({
+      scope: workspaceScope,
+      kind: 'zip-repair',
+      prompt: repair.prompt,
+      id: crypto.randomUUID(),
+      repositoryId: repair.repositoryId,
+      repositoryName:
+        currentProject?.name || repair.repositoryName,
+    });
+
+    setChatMode('repository');
+    setProvider('local');
+    setRepositoryId(repair.repositoryId);
+    setWorkspacePanel('zip-repair');
+  };
 
   const sensitiveFindings = useMemo(() => scanSensitiveText(draft), [draft]);
 
@@ -634,7 +680,7 @@ export function ChatHomePage() {
     const sentAttachments = [...attachments];
 
     const userMsg: ChatMessage = {
-      id: `u-${Date.now()}`,
+      id: `u-${crypto.randomUUID()}`,
       role: 'user',
       chatMode: requestMode,
       repositoryId: requestRepositoryId || undefined,
@@ -644,10 +690,11 @@ export function ChatHomePage() {
       attachments: sentAttachments.length ? sentAttachments : undefined,
     };
 
-    const assistantId = `a-${Date.now() + 1}`;
+    const assistantId = `a-${crypto.randomUUID()}`;
     const placeholderMsg: ChatMessage = {
       id: assistantId,
       role: 'assistant',
+      replyToMessageId: userMsg.id,
       chatMode: requestMode,
       repositoryId: requestRepositoryId || undefined,
       repositoryName: requestRepositoryName,
@@ -721,13 +768,39 @@ try {
 
   if (requestMode === 'repository') {
 
-    const answer = await requestRepositoryChat(
+    const answer = await requestRepositoryChatResult(
       promptToSend,
       controller.signal,
       requestRepositoryId || undefined,
     );
 
-    appendChunk(answer);
+    controller.signal.throwIfAborted();
+
+    accumulated = answer.content;
+
+    const completedMessage = {
+      content: accumulated,
+      repositoryEvidenceCited: answer.hasCitedEvidence,
+    };
+
+    if (temporaryChat) {
+
+      setTempMessages(previous =>
+        previous.map(message =>
+          message.id === assistantId
+            ? { ...message, ...completedMessage }
+            : message
+        )
+      );
+
+    } else {
+
+      updateMessage(
+        targetConvId,
+        assistantId,
+        completedMessage,
+      );
+    }
 
   } else {
 
@@ -1777,6 +1850,23 @@ try {
                                 {t(locale, 'action.retry')}
                               </button>
                             </div>
+                          </div>
+                        )}
+
+                        {!isStreaming &&
+                         buildChatRepairDraft(messages, msg.id) && (
+                          <div className="space-y-1 py-2">
+                            <button
+                              type="button"
+                              onClick={() => openMessageRepair(msg.id)}
+                              className="rounded-lg border border-blue-500/40 px-3 py-2 text-xs font-medium text-blue-500 hover:bg-blue-500/10"
+                            >
+                              Investigate and repair
+                            </button>
+                            <p className="text-[11px] text-[var(--nr-fg-muted)]">
+                              Uses this answer's original project and question.
+                              Review the report before localization.
+                            </p>
                           </div>
                         )}
 

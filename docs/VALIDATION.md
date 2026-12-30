@@ -330,3 +330,43 @@ tests passed. Final registry absence was verified, but separate
 browser request traces are not recorded.
 
 Imported source execution remains disabled.
+
+## Message-specific Repository Repair Validation
+
+Automated coverage:
+
+- Original project and question preservation.
+- Isolation from subsequent questions targeting other projects.
+- Cross-project message rejection.
+- General and cloud response exclusion.
+- Failed or uncited response exclusion.
+- Missing and ambiguous message linkage rejection.
+- Legacy metadata rejection.
+- Invalid repository identifier rejection.
+- Validated citation metadata propagation.
+
+Live browser acceptance:
+
+- Inventory_Project and Calculator_Project each contained shared.py.
+- Repository analysis identified their distinct functions.
+- Message-specific repair opened the corresponding project workspace.
+- Inventory behavioral regression:
+
+  Arguments     Expected    Original    Patched
+  200,20        160         180         160
+  500,10        450         490         450
+  250,100       0           150         0
+  800,0         800         800         800
+
+Three baseline cases failed.
+All four candidate cases passed.
+
+Static patch validation passed.
+No original source was modified.
+No imported Python code was executed.
+
+Known limitations:
+
+- Duplicate project display names can cause user confusion.
+- LLM explanations can contain arithmetic or reasoning mistakes.
+- Restricted behavioral checks are not execution verification.

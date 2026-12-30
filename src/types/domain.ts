@@ -204,6 +204,8 @@ export interface ChatAttachment {
 export type ChatMode = 'general' | 'repository';
 
 export interface ChatMessage {
+  replyToMessageId?: string;
+  repositoryEvidenceCited?: boolean;
   chatMode?: ChatMode;
   repositoryId?: string;
   repositoryName?: string;

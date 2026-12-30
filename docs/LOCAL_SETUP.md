@@ -213,3 +213,21 @@ Deleted projects cannot be selected for new analyses.
 
 Restart the server to reclaim retired project storage capacity.
 Existing conversations are not automatically removed.
+
+## Direct Repair from Repository Chat
+
+1. Import an eligible Python project or ZIP archive.
+2. Open Repository Chat for that project.
+3. Submit a repository question.
+4. Find a successful answer with cited source evidence.
+5. Select Investigate and repair.
+6. Review the prefilled bug report and selected project.
+7. Select Locate bug.
+8. Generate a proposed patch.
+9. Supply independent numeric behavioral examples.
+
+The action preserves the original project and question even
+when the current repository selection has changed.
+
+Older messages without validated citation and linkage metadata
+require a fresh repository question.

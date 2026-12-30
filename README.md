@@ -92,9 +92,9 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 |---|---:|
 | AI engine | 501 |
 | Backend | 80 |
-| Frontend | 74 |
+| Frontend | 85 |
 | Repository import | 7 |
-| Total | 662 |
+| Total | 673 |
 
 TypeScript and production build passed.
 
@@ -339,3 +339,38 @@ and preservation of the original test ZIP were verified.
 The inline browser confirmation was implemented and compiled;
 the final registry check alone does not establish every browser
 interaction.
+
+## Direct Chat-to-Repair Workflow
+
+Successful evidence-grounded imported repository chat
+responses now provide an Investigate and repair action.
+
+- Explicit assistant-to-user message linkage.
+- Validated source citation metadata.
+- Repair context bound to the original repository ID.
+- Original question prefilled in the bug localization form.
+- Reuses constrained patch generation and numeric behavioral checks.
+- Rejects missing, ambiguous and cross-project message linkage.
+- General chat and cloud responses cannot initiate this workflow.
+- Uncited, failed and legacy responses without validated metadata
+  cannot initiate message-specific repair.
+- Expired project IDs never fall back to another repository.
+- No automatic source modification or patch application.
+
+### Live acceptance
+
+Two imported projects containing the same filename, shared.py,
+were analyzed independently.
+
+The inventory project targeted discount(), while the calculator
+project targeted divide().
+
+The inventory repair reproduced three failing numeric cases.
+The proposed percentage-discount patch passed all four supplied
+behavioral cases.
+
+Behavioral checks use restricted AST interpretation, not arbitrary
+Python execution or Docker-based execution verification.
+
+LLM diagnoses may still contain incorrect reasoning. Behavioral
+checks validate supplied examples, not general program correctness.
