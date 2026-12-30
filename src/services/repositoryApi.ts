@@ -1,3 +1,5 @@
+import type { NumericClaimCheck } from '../types/reasoning';
+
 export interface RepositoryEvidence {
 
   evidence_id: string;
@@ -18,6 +20,8 @@ export interface RepositoryAnalysisResult {
   evidence: RepositoryEvidence[];
 
   cited_evidence_ids: string[];
+
+  numeric_claim_checks?: NumericClaimCheck[];
 
   context_bytes: number;
 

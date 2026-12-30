@@ -407,3 +407,36 @@ Live acceptance:
 
 No arbitrary Python execution or automatic source modification
 was performed.
+
+
+## Neuro-Symbolic Reasoning Validation
+
+Automated regression totals:
+
+- AI engine: 562 tests.
+- Backend: 85 tests.
+- Frontend: 113 tests.
+- Repository import: 7 tests.
+- Total: 767 tests.
+
+Live acceptance:
+
+- Numeric Qwen contradiction detected: claimed 450,
+  actual original function result 490.
+- Browser contradiction warning displayed.
+- Four direct numeric questions answered correctly.
+- No model inference for the four direct numeric questions.
+- Mean observed local API latency: 40.075 ms.
+- Previous long-query HTTP 413 request accepted after
+  bounded retrieval compaction.
+- Original source SHA256 remained unchanged.
+
+Limitations:
+
+The long query returned insufficient evidence with an
+unresolved numeric placeholder. HTTP acceptance must not be
+interpreted as successful semantic reasoning.
+
+Results are limited to the synthetic demonstration cases.
+General accuracy, performance, model comparisons and
+ablation studies remain future evaluation work.

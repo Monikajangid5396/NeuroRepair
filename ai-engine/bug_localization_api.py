@@ -139,6 +139,14 @@ def build_bug_localization_router(
                         item.cited_evidence_ids
                     ),
                     "context_bytes": item.context_bytes,
+                    "numeric_claim_checks": [
+                        asdict(check)
+                        for check in getattr(
+                            item,
+                            "numeric_claim_checks",
+                            (),
+                        )
+                    ],
                 }
 
                 if item.model_result is not None:

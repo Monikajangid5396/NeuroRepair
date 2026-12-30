@@ -90,11 +90,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 517 |
+| AI engine | 562 |
 | Backend | 85 |
-| Frontend | 94 |
+| Frontend | 113 |
 | Repository import | 7 |
-| Total | 703 |
+| Total | 767 |
 
 TypeScript and production build passed.
 
@@ -169,6 +169,58 @@ external dependencies and general-purpose source execution.
 
 - main: Stable checkpoint.
 - feature/team-integration: Latest development implementation.
+
+### Neuro-Symbolic Reasoning Consistency
+
+NeuroRepair combines local model inference with bounded,
+evidence-grounded numeric reasoning.
+
+Implemented capabilities:
+
+- Independent audit of explicit numeric model claims.
+- Supported, contradicted and inconclusive claim statuses.
+- Exact cited-source resolution and complete-function checks.
+- Restricted AST interpretation of supported numeric questions.
+- Direct symbolic answers without model inference.
+- Bounded long-query retrieval compaction.
+- Explicit numeric contradiction warnings in the frontend.
+- Preservation of existing source snapshots.
+
+#### Live reasoning experiment
+
+A local Qwen 2.5 7B response incorrectly claimed that the
+original discount(500,10) function returns 450.
+The symbolic validator independently calculated 490 and
+reported the claim as contradicted.
+
+The subsequent direct symbolic reasoning experiment passed
+all four supplied numeric cases without invoking the model.
+
+| Input | Original result | API latency |
+|---|---:|---:|
+| 200, 20 | 180 | 46.3 ms |
+| 500, 10 | 490 | 37.7 ms |
+| 250, 100 | 150 | 37.8 ms |
+| 800, 0 | 800 | 38.5 ms |
+
+Mean observed request latency: 40.075 ms.
+
+These measurements cover one synthetic Python fixture and
+four local requests. They are not general performance or
+accuracy benchmarks.
+
+#### Current limitations
+
+- Numeric questions must match supported explicit formats.
+- Only restricted numeric AST semantics are interpreted.
+- General natural-language reasoning is not fully verified.
+- Model-generated claims may be missing or inconclusive.
+- Long-query acceptance does not guarantee answer correctness.
+- Separate numeric audit metadata is not included in Markdown
+  conversation exports.
+- Imported Python source is not executed.
+- Numeric checks do not constitute execution verification,
+  business-rule validation or automatic patch approval.
 
 <!-- NEUROREPAIR_CURRENT_STATUS_END -->
 

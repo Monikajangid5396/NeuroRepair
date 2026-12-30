@@ -227,6 +227,14 @@ def build_repository_router(
                     result.cited_evidence_ids
                 ),
                 "context_bytes": result.context_bytes,
+                "numeric_claim_checks": [
+                    asdict(check)
+                    for check in getattr(
+                        result,
+                        "numeric_claim_checks",
+                        (),
+                    )
+                ],
                 "selected_context_budget": (
                     result.selected_context_budget
                 ),

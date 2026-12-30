@@ -1,3 +1,4 @@
+import { NumericClaimChecksPanel } from '../../components/shared/NumericClaimChecksPanel';
 import { getProjectStorage } from '../../services/projectApi';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -825,6 +826,7 @@ try {
     const completedMessage = {
       content: accumulated,
       repositoryEvidenceCited: answer.hasCitedEvidence,
+      numericClaimChecks: answer.numericClaimChecks,
     };
 
     if (temporaryChat) {
@@ -1924,6 +1926,13 @@ try {
                             {streamStatus || 'Preparing response...'}
                           </div>
                         ) : null}
+
+                        {msg.chatMode === 'repository' &&
+                         !msg.error && (
+                          <NumericClaimChecksPanel
+                            checks={msg.numericClaimChecks}
+                          />
+                        )}
 
                         {msg.error && (
                           <div className="flex items-start gap-2 rounded-xl border border-red-500/30 bg-[var(--nr-danger-subtle)] px-3.5 py-2.5 text-xs text-[var(--nr-danger)]">

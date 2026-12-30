@@ -16,3 +16,14 @@ REPOSITORY_SYSTEM_PROMPT = (
 INSUFFICIENT_EVIDENCE = (
     "Insufficient evidence in retrieved context."
 )
+
+
+REPOSITORY_SYSTEM_PROMPT += (
+    "\nWhen giving a concrete numeric output of the original "
+    "cited source, optionally include a separate plain-text line "
+    "Format: Numeric claim: FUNCTION_CALL = NUMERIC_RESULT [EVIDENCE_ID]. "
+    "Use the actual function name, numeric arguments and evidence ID. "
+    "Do not describe an intended requirement or proposed patch "
+    "as original source behavior. "
+    "Do not invent numeric examples solely to satisfy this format."
+)

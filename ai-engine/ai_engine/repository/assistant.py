@@ -3,6 +3,14 @@ import re
 
 from ai_engine.exceptions import ProviderError
 
+from ai_engine.repository.numeric_question import (
+    answer_numeric_question,
+)
+
+from ai_engine.repository.reasoning_audit import (
+    audit_numeric_claims,
+)
+
 from ai_engine.repository.arithmetic_review import (
     review_simple_arithmetic,
 )
@@ -238,6 +246,29 @@ class RepositoryAssistant:
 
                 break
 
+            # Direct numeric questions may be answered without
+            # model inference. Localization requests stay unchanged.
+            if retrieval_query is None and preferred_symbol is None:
+
+                numeric_answer = answer_numeric_question(
+                    question,
+                    candidate.chunks,
+                    self.index,
+                )
+
+                if numeric_answer is not None:
+
+                    answer, citation = numeric_answer
+
+                    return RepositoryAnswer(
+                        answer=answer,
+                        evidence=self._references(candidate.chunks),
+                        cited_evidence_ids=(citation,),
+                        context_bytes=candidate.rendered_bytes,
+                        selected_context_budget=budget,
+                        model_result=None,
+                    )
+
             # Deterministic static analysis uses bounded source
             # evidence but does not require a model prompt.
             static_answer = review_simple_arithmetic(
@@ -352,4 +383,9 @@ class RepositoryAssistant:
             context_bytes=selection.rendered_bytes,
             selected_context_budget=selected_budget,
             model_result=result,
+            numeric_claim_checks=audit_numeric_claims(
+                answer,
+                selection.chunks,
+                self.index,
+            ),
         )

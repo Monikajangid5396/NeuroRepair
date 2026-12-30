@@ -247,3 +247,22 @@ separate repository IDs. Their labels include those identifiers
 when the names would otherwise be ambiguous.
 
 Existing duplicate records are not automatically deleted.
+
+
+## Numeric Reasoning Workflow
+
+1. Start NeuroRepair in local mode.
+2. Import an eligible Python project.
+3. Open Repository Chat for the registered project.
+4. Ask an explicit numeric question, for example:
+   Calculate discount(200,20) in shared.py.
+5. Review the numeric answer and cited source.
+6. For general AI analysis, inspect any numeric claim audit
+   warnings before relying on the diagnosis.
+
+Supported direct numeric questions use restricted AST
+interpretation and do not require model inference.
+
+General repository analysis still uses the configured
+local model when applicable. Imported source execution
+remains disabled.

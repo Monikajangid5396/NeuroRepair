@@ -14,7 +14,67 @@ from ai_engine.repository.context_schemas import (
 from ai_engine.repository.search import (
     normalize_query,
     STOP_WORDS,
+    MAX_QUERY_TERMS,
+    MAX_QUERY_CHARACTERS,
 )
+
+
+def bounded_lexical_query(query):
+
+    """Compact long retrieval queries without increasing limits."""
+
+    if (
+        not isinstance(query, str)
+        or len(query) > MAX_QUERY_CHARACTERS
+    ):
+        # Preserve the original validation behavior.
+        normalize_query(query)
+        return query
+
+    def terms(text):
+
+        return list(dict.fromkeys(
+            token
+            for token in re.findall(
+                r"[^\W_]+",
+                text.casefold(),
+                flags=re.UNICODE,
+            )
+            if token not in STOP_WORDS
+        ))
+
+    original_terms = terms(query)
+
+    if len(original_terms) <= MAX_QUERY_TERMS:
+        return query
+
+    # Prioritize explicit filenames and called function names.
+    paths = re.findall(
+        r"(?:[A-Za-z0-9_.-]+/)*[A-Za-z0-9_.-]+\.py\b",
+        query,
+    )
+
+    calls = re.findall(
+        r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(",
+        query,
+    )
+
+    prioritized = terms(
+        " ".join(paths + calls)
+    )
+
+    ordered = list(dict.fromkeys(
+        prioritized + original_terms
+    ))
+
+    selected = ordered[:MAX_QUERY_TERMS]
+
+    compact = " ".join(selected)
+
+    # Enforce the existing character and term bounds.
+    normalize_query(compact)
+
+    return compact
 
 
 class AdaptiveContextPruner:
@@ -472,7 +532,9 @@ class AdaptiveContextPruner:
         preferred_symbol=None,
     ) -> ContextSelection:
 
-        normalized = normalize_query(query)
+        lexical_query = bounded_lexical_query(query)
+
+        normalized = normalize_query(lexical_query)
 
         if not normalized:
 
@@ -497,7 +559,7 @@ class AdaptiveContextPruner:
         ranked, reasons, symbols = (
             self._rank_candidates(
                 index,
-                query,
+                lexical_query,
             )
         )
 

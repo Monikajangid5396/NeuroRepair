@@ -1,3 +1,5 @@
+import { parseNumericClaimChecks } from './reasoningAudit';
+import type { NumericClaimCheck } from '../types/reasoning';
 import { analyzeRepository } from './repositoryApi';
 import type { ChatMessage } from '../types/domain';
 
@@ -38,6 +40,7 @@ export async function requestRepositoryChatResult(
 ): Promise<{
   content: string;
   hasCitedEvidence: boolean;
+  numericClaimChecks?: NumericClaimCheck[];
 }> {
   const text = question.trim();
 
@@ -99,5 +102,9 @@ export async function requestRepositoryChatResult(
       evidence.join('\n') || 'No source evidence was returned.',
     ].join('\n\n'),
     hasCitedEvidence: cited.size > 0,
+    numericClaimChecks: parseNumericClaimChecks(
+      result.numeric_claim_checks,
+      cited,
+    ),
   };
 }

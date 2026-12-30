@@ -1,3 +1,4 @@
+import { NumericClaimChecksPanel } from '../../components/shared/NumericClaimChecksPanel';
 import { VerifiedRepairPanel } from './VerifiedRepairPanel';
 import { PatchProposalPanel } from './PatchProposalPanel';
 import type { PatchRequest } from '../../services/patchApi';
@@ -314,6 +315,12 @@ export function ConfiguredBugLocalization({
               <p className="whitespace-pre-wrap text-sm">
                 {result.explanation.answer}
               </p>
+
+              <NumericClaimChecksPanel
+                checks={
+                  result.explanation.numeric_claim_checks
+                }
+              />
 
               <h4 className="text-sm font-medium">
                 Retrieved evidence

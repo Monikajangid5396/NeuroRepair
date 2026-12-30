@@ -1,3 +1,5 @@
+import type { NumericClaimCheck } from './reasoning';
+
 export type ThemeMode = 'dark' | 'light' | 'system';
 
 export type RepairTaskStatus =
@@ -204,6 +206,7 @@ export interface ChatAttachment {
 export type ChatMode = 'general' | 'repository';
 
 export interface ChatMessage {
+  numericClaimChecks?: NumericClaimCheck[];
   replyToMessageId?: string;
   repositoryEvidenceCited?: boolean;
   chatMode?: ChatMode;
