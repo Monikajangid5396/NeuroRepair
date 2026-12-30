@@ -17,6 +17,8 @@ DOCKER = [
 
 IMAGE = "python:3.12-slim"
 MARKER = "NEUROREPAIR_TEST_RESULT:"
+MAX_OUTPUT_BYTES = 65536
+MAX_TESTS = 5000
 
 
 HARNESS = r'''
@@ -34,6 +36,20 @@ def flatten(suite):
         else:
             yield item
 
+class RecordingTestResult(unittest.TestResult):
+
+    def __init__(self):
+        super().__init__()
+        self.executed_ids = []
+
+    def startTest(self, test):
+        if len(self.executed_ids) >= 5000:
+            raise RuntimeError("Execution test limit exceeded.")
+
+        self.executed_ids.append(test.id())
+        super().startTest(test)
+
+
 suite = unittest.defaultTestLoader.discover(
     "/workspace/tests",
     pattern="test*.py",
@@ -44,13 +60,21 @@ ids = sorted(test.id() for test in flatten(suite))
 if len(ids) > 5000 or len(ids) != len(set(ids)):
     raise SystemExit(2)
 
-result = unittest.TestResult()
+result = RecordingTestResult()
 suite.run(result)
+
+executed_ids = sorted(result.executed_ids)
+
+if (
+    executed_ids != ids
+    or result.testsRun != len(ids)
+):
+    raise SystemExit(2)
 
 summary = {
     "tests_run": result.testsRun,
     "test_id_hash": hashlib.sha256(
-        json.dumps(ids).encode("utf-8")
+        json.dumps(executed_ids).encode("utf-8")
     ).hexdigest(),
     "failures": len(result.failures),
     "errors": len(result.errors),
@@ -79,6 +103,107 @@ class TestExecution:
     skipped: int = 0
     expected_failures: int = 0
     unexpected_successes: int = 0
+
+
+def parse_test_result(
+    output: bytes,
+    returncode: int,
+) -> TestExecution:
+    """Validate bounded test process output."""
+
+    if len(output) > MAX_OUTPUT_BYTES:
+        return TestExecution("error")
+
+    def unique_keys(pairs):
+
+        result = {}
+
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate result property.")
+            result[key] = value
+
+        return result
+
+    try:
+
+        text = output.decode("utf-8")
+
+        lines = [
+            line[len(MARKER):]
+            for line in text.splitlines()
+            if line.startswith(MARKER)
+        ]
+
+        if len(lines) != 1:
+            return TestExecution("error")
+
+        data = json.loads(
+            lines[0],
+            object_pairs_hook=unique_keys,
+        )
+
+        fields = {
+            "tests_run",
+            "test_id_hash",
+            "failures",
+            "errors",
+            "skipped",
+            "expected_failures",
+            "unexpected_successes",
+        }
+
+        if type(data) is not dict or set(data) != fields:
+            return TestExecution("error")
+
+        counts = fields - {"test_id_hash"}
+
+        if any(
+            type(data[key]) is not int
+            or not 0 <= data[key] <= MAX_TESTS
+            for key in counts
+        ):
+            return TestExecution("error")
+
+        digest = data["test_id_hash"]
+
+        if not isinstance(digest, str):
+            return TestExecution("error")
+
+        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+            return TestExecution("error")
+
+        # Conservatively reject overlapping or unsupported
+        # outcome summaries, including ambiguous subtests.
+        if sum(
+            data[key]
+            for key in counts - {"tests_run"}
+        ) > data["tests_run"]:
+            return TestExecution("error")
+
+        unsuccessful = (
+            data["failures"]
+            + data["errors"]
+            + data["unexpected_successes"]
+        )
+
+        expected_exit = 1 if unsuccessful else 0
+
+        if returncode != expected_exit:
+            return TestExecution("error")
+
+        return TestExecution(
+            status="completed",
+            **data,
+        )
+
+    except (
+        ValueError,
+        TypeError,
+        UnicodeError,
+        RecursionError,
+    ):
+        return TestExecution("error")
 
 
 class DockerTestRunner:
@@ -171,10 +296,10 @@ class DockerTestRunner:
                     if not data:
                         break
 
-                    output.extend(data)
+                    remaining = MAX_OUTPUT_BYTES + 1 - len(output)
 
-                    if len(output) > 65536:
-                        del output[:-65536]
+                    if remaining > 0:
+                        output.extend(data[:remaining])
             except (OSError, ValueError):
                 pass
 
@@ -201,73 +326,9 @@ class DockerTestRunner:
             if reader.is_alive():
                 return TestExecution("error")
 
-            text = output.decode(
-                "utf-8",
-                errors="replace",
-            )
-
-            lines = [
-                line[len(MARKER):]
-                for line in text.splitlines()
-                if line.startswith(MARKER)
-            ]
-
-            if len(lines) != 1:
-                return TestExecution("error")
-
-            data = json.loads(lines[0])
-
-            fields = {
-                "tests_run",
-                "test_id_hash",
-                "failures",
-                "errors",
-                "skipped",
-                "expected_failures",
-                "unexpected_successes",
-            }
-
-            if set(data) != fields:
-                return TestExecution("error")
-
-            counts = fields - {"test_id_hash"}
-
-            if any(
-                type(data[key]) is not int
-                or not 0 <= data[key] <= 5000
-                for key in counts
-            ):
-                return TestExecution("error")
-
-            if not isinstance(data["test_id_hash"], str):
-                return TestExecution("error")
-
-            if not re.fullmatch(
-                r"[0-9a-f]{64}",
-                data["test_id_hash"],
-            ):
-                return TestExecution("error")
-
-            if any(
-                data[key] > data["tests_run"]
-                for key in counts - {"tests_run"}
-            ):
-                return TestExecution("error")
-
-            unsuccessful = (
-                data["failures"]
-                + data["errors"]
-                + data["unexpected_successes"]
-            )
-
-            expected_exit = 1 if unsuccessful else 0
-
-            if returncode != expected_exit:
-                return TestExecution("error")
-
-            return TestExecution(
-                status="completed",
-                **data,
+            return parse_test_result(
+                bytes(output),
+                returncode,
             )
 
         except subprocess.TimeoutExpired:

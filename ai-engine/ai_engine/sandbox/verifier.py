@@ -12,6 +12,7 @@ from ai_engine.repository.symbol_extractor import SymbolExtractor
 from ai_engine.repository.exceptions import RepositoryError
 
 from ai_engine.patch_generation.validator import validate_patch
+from ai_engine.patch_generation.target_selection import is_test_source
 
 from ai_engine.sandbox.runner import (
     DockerTestRunner,
@@ -72,7 +73,8 @@ class ExecutionVerifier:
         path = PurePosixPath(relative_path)
 
         return (
-            "tests" in path.parts
+            is_test_source(relative_path)
+            or "tests" in path.parts
             or path.name.startswith("test")
             or path.name.endswith("_test.py")
             or path.name == "conftest.py"

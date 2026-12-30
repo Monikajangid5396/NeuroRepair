@@ -21,7 +21,7 @@ generation and execution-verified repair.
 - Python file, folder and ZIP archive imports.
 - Imported project bug localization.
 - Imported project minimal patch generation.
-- Trusted demo Docker execution verification.
+- Hardened trusted demo Docker execution verification.
 - Human review and verified patch export.
 
 ### Architecture
@@ -89,11 +89,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 422 |
+| AI engine | 434 |
 | Backend | 70 |
 | Frontend | 52 |
 | Repository import | 7 |
-| Total | 551 |
+| Total | 563 |
 
 TypeScript and production build passed.
 
@@ -101,6 +101,26 @@ Live Qwen testing successfully localized and proposed
 a correct percentage-discount patch for an imported project.
 
 See [Validation](docs/VALIDATION.md).
+
+### Execution Verification Security
+
+- Network-disabled Docker containers.
+- Non-root execution with dropped Linux capabilities.
+- Read-only filesystem and bounded temporary storage.
+- CPU, memory, process and execution-time limits.
+- Separate baseline and patched snapshots.
+- Discovered and executed test identity consistency checks.
+- Strict duplicate and malformed result rejection.
+- Bounded execution output.
+- Protection against accidental test-file modification.
+
+Live trusted-demo verification passed: the baseline had
+one error across five tests, and the patched baseline
+test suite passed all five tests.
+
+These safeguards do not guarantee authentic test results
+from malicious uploaded code. Imported project execution
+remains disabled.
 
 ### Security and Limitations
 

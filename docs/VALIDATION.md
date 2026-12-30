@@ -229,3 +229,22 @@ These results apply to the tested fixture, not arbitrary repositories.
 - Correct percentage-discount patch proposed.
 - Static syntax validation passed.
 - Imported project execution verification remains pending.
+
+
+## Hardened Execution Validation
+
+- AI engine: 434 tests passed.
+- Backend: 70 tests passed.
+- Frontend: 52 tests passed.
+- Local import: 7 tests passed.
+- Total: 563 automated tests passed.
+- Twelve execution evidence regression tests passed.
+- Real Docker test identity consistency passed.
+- Real Docker excessive output rejection passed.
+- Trusted Qwen repair baseline: five tests, one error.
+- Patched trusted repository: five tests, zero errors.
+- Baseline and patched test identity hashes matched.
+- Static patch validation and execution verification passed.
+- Patch not automatically applied.
+- Imported projects remain analysis and static repair only.
+- No security guarantees against malicious test fabrication.
