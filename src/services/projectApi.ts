@@ -298,3 +298,71 @@ export async function listProjectFiles(
 
   return data;
 }
+
+
+export interface ArchiveSelection {
+  name: string;
+  file: File;
+}
+
+export function selectProjectArchive(
+  file: File,
+): ArchiveSelection {
+
+  if (!file.name.toLowerCase().endsWith('.zip')) {
+    throw new Error('Select a ZIP archive.');
+  }
+
+  if (file.size <= 0 || file.size > 2 * 1024 * 1024) {
+    throw new Error('ZIP file must be between 1 byte and 2 MiB.');
+  }
+
+  if (
+    file.name.includes('/') ||
+    file.name.includes(String.fromCharCode(92)) ||
+    file.name.includes(':') ||
+    Array.from(file.name).some(character => {
+      const code = character.charCodeAt(0);
+      return code < 32 || code === 127;
+    })
+  ) {
+    throw new Error('Invalid ZIP filename.');
+  }
+
+  const name = file.name.slice(0, -4).trim().slice(0, 80);
+
+  if (!name) {
+    throw new Error('Invalid ZIP project name.');
+  }
+
+  return { name, file };
+}
+
+export async function registerArchive(
+  selection: ArchiveSelection,
+): Promise<RegisteredProject> {
+
+  const validated = selectProjectArchive(selection.file);
+
+  const bytes = new Uint8Array(
+    await validated.file.arrayBuffer()
+  );
+
+  if (bytes.length !== validated.file.size) {
+    throw new Error('ZIP archive changed while reading.');
+  }
+
+  const result = await projectRequest('/register-zip', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-NeuroRepair-Project': '1',
+    },
+    body: JSON.stringify({
+      name: validated.name,
+      archive_base64: encodeBase64(bytes),
+    }),
+  });
+
+  return validateProject(result);
+}

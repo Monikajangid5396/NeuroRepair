@@ -19,6 +19,12 @@ from ai_engine.repository.project_registry import (
 )
 
 
+from ai_engine.repository.archive_import import (
+    MAX_ZIP_BYTES,
+    register_zip_project,
+)
+
+
 MAX_UPLOAD_BODY = 3 * 1024 * 1024
 
 
@@ -38,6 +44,18 @@ class ProjectUpload(BaseModel):
     files: list[UploadedSource] = Field(
         min_length=1,
         max_length=MAX_FILES,
+    )
+
+
+class ArchiveUpload(BaseModel):
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: str = Field(min_length=1, max_length=80)
+
+    archive_base64: str = Field(
+        min_length=1,
+        max_length=4 * ((MAX_ZIP_BYTES + 2) // 3),
     )
 
 
@@ -123,6 +141,66 @@ def build_project_router(registry: ProjectRegistry):
                 registry.register,
                 upload.name,
                 files,
+            )
+
+        except RegistryCapacityError as error:
+            raise HTTPException(409, str(error)) from None
+
+        except RegistryLimitError as error:
+            raise HTTPException(413, str(error)) from None
+
+        except RegistryError as error:
+            raise HTTPException(422, str(error)) from None
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return asdict(info)
+
+    @router.post("/register-zip", status_code=201)
+    async def register_archive(
+        request: Request,
+        response: Response,
+    ):
+
+        require_token(request)
+
+        content_type = request.headers.get(
+            "content-type", ""
+        ).split(";")[0].strip().lower()
+
+        if content_type != "application/json":
+            raise HTTPException(415, "JSON upload required.")
+
+        body = bytearray()
+
+        async for chunk in request.stream():
+
+            if len(body) + len(chunk) > MAX_UPLOAD_BODY:
+                raise HTTPException(413, "ZIP upload too large.")
+
+            body.extend(chunk)
+
+        try:
+
+            upload = ArchiveUpload.model_validate_json(bytes(body))
+
+            data = base64.b64decode(
+                upload.archive_base64,
+                validate=True,
+            )
+
+        except (ValidationError, ValueError, binascii.Error):
+            raise HTTPException(
+                422, "Invalid ZIP upload."
+            ) from None
+
+        try:
+
+            info = await run_in_threadpool(
+                register_zip_project,
+                registry,
+                upload.name,
+                data,
             )
 
         except RegistryCapacityError as error:

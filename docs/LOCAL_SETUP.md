@@ -117,7 +117,7 @@ Limits:
 - Server restart clears registered projects.
 - No automatic source execution or patch application.
 - Expired project IDs do not fall back to another repository.
-- ZIP import and general chat attachments remain incomplete.
+- Non-Python, non-ZIP chat attachments remain incomplete.
 
 ## Python Chat Attachments
 
@@ -128,3 +128,22 @@ Limits:
 - Complete source bytes are imported, not truncated previews.
 - Imported source remains session-only and analysis-only.
 - Unsupported attachments and ZIP files remain incomplete.
+
+
+## ZIP Project Import
+
+- Import a ZIP from the Repositories page or Chat attachments.
+- Review and confirm the local project import.
+- Select the imported project in Repository Chat.
+- Maximum compressed archive size: 2 MiB.
+- Maximum archive entries: 512.
+- Maximum declared expanded size: 8 MiB.
+- Maximum Python source files: 128.
+- Maximum individual source file: 256 KiB.
+- Maximum imported Python source: 2 MiB.
+- Unsafe paths, symbolic links and duplicate paths are rejected.
+- Archives are processed without filesystem extraction.
+- Sensitive filenames and unsupported files are excluded.
+- Filename filtering does not guarantee removal of all secrets.
+- Imported projects are temporary and analysis-only.
+- No automatic cloud transfer or source execution.

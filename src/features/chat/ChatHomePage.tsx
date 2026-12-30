@@ -43,10 +43,15 @@ import {
 import {
   listProjects,
   selectChatSourceFiles,
+  selectProjectArchive,
+  registerArchive,
   registerFolder,
 } from '../../services/projectApi';
 
-import type { FolderSelection } from '../../services/projectApi';
+import type {
+  FolderSelection,
+  ArchiveSelection,
+} from '../../services/projectApi';
 import type { RegisteredProject } from '../../services/projectApi';
 import type { AssistantProvider } from '../../services/api';
 import { detectMessageLanguage } from '../../lib/languageDetect';
@@ -151,6 +156,11 @@ export function ChatHomePage() {
   const [sourceSelection, setSourceSelection] =
     useState<FolderSelection | null>(null);
 
+  const [archiveSelection, setArchiveSelection] =
+    useState<ArchiveSelection | null>(null);
+
+  const zipFileInputRef = useRef<HTMLInputElement>(null);
+
   const [sourceImportBusy, setSourceImportBusy] = useState(false);
   const sourceImportRef = useRef(false);
   const pythonFileInputRef = useRef<HTMLInputElement>(null);
@@ -220,7 +230,7 @@ export function ChatHomePage() {
     kind: 'repository' | 'zip-repair'
   ) => {
 
-    if (sourceSelection || sourceImportRef.current) {
+    if (sourceSelection || archiveSelection || sourceImportRef.current) {
       toast.error('Complete the source import first.');
       return;
     }
@@ -333,6 +343,37 @@ export function ChatHomePage() {
     }
 
     if (files.some(file =>
+      file.name.toLowerCase().endsWith('.zip')
+    )) {
+
+      if (files.length !== 1 ||
+          attachments.length > 0 ||
+          sourceSelection ||
+          archiveSelection) {
+        toast.error(
+          'Select one ZIP without other pending attachments.'
+        );
+        return;
+      }
+
+      try {
+        setArchiveSelection(selectProjectArchive(files[0]));
+        setAttachMenuOpen(false);
+      } catch (error) {
+        toast.error(
+          error instanceof Error ? error.message : 'Invalid ZIP.'
+        );
+      }
+
+      return;
+    }
+
+    if (archiveSelection) {
+      toast.error('Finish or cancel the pending ZIP import.');
+      return;
+    }
+
+    if (files.some(file =>
       file.name.toLowerCase().endsWith('.py')
     )) {
 
@@ -414,7 +455,7 @@ export function ChatHomePage() {
 
   const importChatSources = async () => {
 
-    if (!sourceSelection || isStreaming ||
+    if ((!sourceSelection && !archiveSelection) || isStreaming ||
         sourceImportRef.current || attachments.length > 0) {
       return;
     }
@@ -424,7 +465,9 @@ export function ChatHomePage() {
 
     try {
 
-      const project = await registerFolder(sourceSelection);
+      const project = archiveSelection
+        ? await registerArchive(archiveSelection)
+        : await registerFolder(sourceSelection!);
 
       setRegisteredProjects(previous => [
         ...previous.filter(item =>
@@ -439,9 +482,10 @@ export function ChatHomePage() {
       setWorkspacePanel('none');
 
       setSourceSelection(null);
+      setArchiveSelection(null);
 
       toast.success(
-        'Python source imported. Ask a question in Repository Chat.'
+        'Project imported. Ask a question in Repository Chat.'
       );
 
     } catch (error) {
@@ -469,7 +513,7 @@ export function ChatHomePage() {
     overrideMode?: ChatMode,
     overrideRepositoryId?: string,
   ) => {
-    if (sourceSelection || sourceImportRef.current) {
+    if (sourceSelection || archiveSelection || sourceImportRef.current) {
       toast.error(
         'Confirm or cancel the Python source import first.'
       );
@@ -767,6 +811,46 @@ try {
             {t(locale, 'privacy.redact')}
           </Button>
         </div>
+      )}
+
+      {archiveSelection && (
+        <section className="rounded-xl border border-[var(--nr-border)] p-4 space-y-3">
+
+          <p className="font-medium text-sm">
+            ZIP project: {archiveSelection.file.name}
+          </p>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            {archiveSelection.file.size} compressed bytes.
+            Confirm upload of the entire archive to the local server.
+            Only eligible Python files are registered.
+            Review for secrets first. No cloud transfer or execution.
+          </p>
+
+          <div className="flex gap-2">
+
+            <button
+              type="button"
+              disabled={sourceImportBusy || isStreaming}
+              onClick={() => void importChatSources()}
+              className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white disabled:opacity-50"
+            >
+              {sourceImportBusy
+                ? 'Importing...'
+                : 'Import ZIP and use in chat'}
+            </button>
+
+            <button
+              type="button"
+              disabled={sourceImportBusy}
+              onClick={() => setArchiveSelection(null)}
+              className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
+
+        </section>
       )}
 
       {sourceSelection && (
@@ -1087,6 +1171,19 @@ try {
         <div className="flex items-center justify-between gap-2 pt-1.5 px-1">
           <div ref={attachMenuRef} className="relative flex items-center gap-1.5">
             <input
+              ref={zipFileInputRef}
+              type="file"
+              accept=".zip"
+              disabled={sourceImportBusy || isStreaming}
+              className="hidden"
+              onChange={event => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                void handleFiles(files);
+              }}
+            />
+
+            <input
               ref={pythonFileInputRef}
               type="file"
               accept=".py"
@@ -1263,6 +1360,18 @@ try {
                   <FileText className="w-4 h-4"/>
                   Python source files (local analysis)
                 </button>
+                <button
+                  type="button"
+                  disabled={sourceImportBusy || isStreaming}
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    zipFileInputRef.current?.click();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-[var(--nr-surface-hover)]"
+                >
+                  <FolderArchive className="w-4 h-4"/>
+                  ZIP project (local analysis)
+                </button>
                 <div className="my-1 border-t border-[var(--nr-border)]" />
                 <button
                   type="button"
@@ -1336,7 +1445,7 @@ try {
                 size="sm"
                 disabled={
                   sourceImportBusy ||
-                  Boolean(sourceSelection) ||
+                  Boolean(sourceSelection) || Boolean(archiveSelection) ||
                   (!draft.trim() && attachments.length === 0)
                 }
                 aria-label={t(locale, 'home.send')}

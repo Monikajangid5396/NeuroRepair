@@ -302,6 +302,24 @@ async function startServer() {
     }
   );
 
+  app.post(
+    '/neurorepair-local-api/api/projects/register-zip',
+    (req, res) => {
+
+      if (!req.get('origin') ||
+          req.get('X-NeuroRepair-Project') !== '1') {
+        res.status(403).json({
+          detail: 'Explicit local ZIP import required.',
+        });
+        return;
+      }
+
+      return forwardLocalRequest(
+        req, res, '/api/projects/register-zip'
+      );
+    }
+  );
+
   app.get(
     '/neurorepair-local-api/api/projects',
     (req, res) =>

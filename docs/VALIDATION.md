@@ -197,3 +197,19 @@ Live validation:
 - Original source unchanged.
 
 These results apply to the tested fixture, not arbitrary repositories.
+
+
+## ZIP Import Validation
+
+- AI engine: 414 tests passed.
+- Backend: 64 tests passed.
+- Frontend: 45 tests passed.
+- Local repository import: 7 tests passed.
+- Total: 530 automated tests passed.
+- ZIP source SHA256 integrity verified.
+- Path traversal rejection verified through the local API.
+- Rejected archives do not register projects.
+- Untrusted origin requests are blocked.
+- Browser ZIP import and static inventory analysis verified.
+- Targeted pricing analysis returned insufficient evidence.
+- Imported repositories remain analysis-only.

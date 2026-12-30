@@ -121,6 +121,15 @@ async def forward_project_request(
 
 @router.post("/register")
 async def register_project(request: Request):
+    return await forward_upload(request, "/api/projects/register")
+
+
+@router.post("/register-zip")
+async def register_archive(request: Request):
+    return await forward_upload(request, "/api/projects/register-zip")
+
+
+async def forward_upload(request: Request, endpoint: str):
 
     token = authorize_proxy(request)
 
@@ -142,7 +151,7 @@ async def register_project(request: Request):
 
     return await forward_project_request(
         "POST",
-        "/api/projects/register",
+        endpoint,
         token,
         bytes(body),
     )

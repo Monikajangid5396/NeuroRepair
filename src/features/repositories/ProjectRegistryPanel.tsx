@@ -5,12 +5,15 @@ import { FolderOpen, FileCode, RefreshCw } from 'lucide-react';
 import {
   selectProjectFolder,
   registerFolder,
+  selectProjectArchive,
+  registerArchive,
   listProjects,
   listProjectFiles,
 } from '../../services/projectApi';
 
 import type {
   FolderSelection,
+  ArchiveSelection,
   RegisteredProject,
   RegisteredFile,
 } from '../../services/projectApi';
@@ -19,6 +22,9 @@ export function ProjectRegistryPanel() {
 
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
   const [selection, setSelection] = useState<FolderSelection | null>(null);
+
+  const [archiveSelection, setArchiveSelection] =
+    useState<ArchiveSelection | null>(null);
   const [inventory, setInventory] = useState<RegisteredFile[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -58,17 +64,20 @@ export function ProjectRegistryPanel() {
 
   async function submit() {
 
-    if (!selection || busy) return;
+    if ((!selection && !archiveSelection) || busy) return;
 
     setBusy(true);
     setError('');
 
     try {
 
-      const result = await registerFolder(selection);
+      const result = archiveSelection
+        ? await registerArchive(archiveSelection)
+        : await registerFolder(selection!);
 
       setProjects(previous => [...previous, result]);
       setSelection(null);
+      setArchiveSelection(null);
 
     } catch (err) {
 
@@ -141,6 +150,7 @@ export function ProjectRegistryPanel() {
           className="block w-full text-sm"
           onChange={event => {
             setSelection(null);
+            setArchiveSelection(null);
             setError('');
 
             const files = Array.from(event.target.files ?? []);
@@ -154,6 +164,78 @@ export function ProjectRegistryPanel() {
           }}
         />
       </label>
+
+      <label className="block text-sm font-medium space-y-2">
+        <span>Import ZIP project</span>
+
+        <input
+          type="file"
+          accept=".zip"
+          disabled={busy}
+          className="block w-full text-sm"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+
+            setSelection(null);
+            setArchiveSelection(null);
+            setError('');
+
+            if (!file) return;
+
+            try {
+              setArchiveSelection(selectProjectArchive(file));
+            } catch (error) {
+              setError(
+                error instanceof Error
+                  ? error.message
+                  : 'Invalid ZIP file.'
+              );
+            }
+          }}
+        />
+      </label>
+
+      {archiveSelection && (
+        <div className="rounded-lg border border-[var(--nr-border)] p-3 space-y-3">
+
+          <p className="font-medium">
+            {archiveSelection.file.name}
+          </p>
+
+          <p className="text-xs">
+            {archiveSelection.file.size} compressed bytes
+          </p>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            The entire archive is uploaded to the local server.
+            Only eligible Python source files are registered.
+            Review the archive for secrets before confirming.
+            No cloud transfer or source execution.
+          </p>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void submit()}
+              className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white disabled:opacity-50"
+            >
+              {busy ? 'Importing...' : 'Import ZIP locally'}
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setArchiveSelection(null)}
+              className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
+
+        </div>
+      )}
 
       {selection && (
         <div className="rounded-lg border border-[var(--nr-border)] p-3 space-y-3">
