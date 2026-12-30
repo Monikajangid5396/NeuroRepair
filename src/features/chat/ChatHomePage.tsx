@@ -40,7 +40,13 @@ import {
   generalChatHistory,
   MAX_REPOSITORY_QUESTION_LENGTH,
 } from '../../services/repositoryChat';
-import { listProjects } from '../../services/projectApi';
+import {
+  listProjects,
+  selectChatSourceFiles,
+  registerFolder,
+} from '../../services/projectApi';
+
+import type { FolderSelection } from '../../services/projectApi';
 import type { RegisteredProject } from '../../services/projectApi';
 import type { AssistantProvider } from '../../services/api';
 import { detectMessageLanguage } from '../../lib/languageDetect';
@@ -141,6 +147,13 @@ export function ChatHomePage() {
   const [provider, setProvider] =
     useState<AssistantProvider>('local');
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+
+  const [sourceSelection, setSourceSelection] =
+    useState<FolderSelection | null>(null);
+
+  const [sourceImportBusy, setSourceImportBusy] = useState(false);
+  const sourceImportRef = useRef(false);
+  const pythonFileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamStatus, setStreamStatus] = useState('');
@@ -206,6 +219,12 @@ export function ChatHomePage() {
   const openConfiguredWorkspace = (
     kind: 'repository' | 'zip-repair'
   ) => {
+
+    if (sourceSelection || sourceImportRef.current) {
+      toast.error('Complete the source import first.');
+      return;
+    }
+
     if (chatMode === 'repository' && repositoryId) {
       toast.error(
         'Imported projects currently support Repository Chat only.'
@@ -307,6 +326,45 @@ export function ChatHomePage() {
 
   const handleFiles = async (files: File[], options?: { isLivePhoto?: boolean }) => {
     if (!files.length) return;
+
+    if (isStreaming || sourceImportRef.current) {
+      toast.error('Wait for the current operation to finish.');
+      return;
+    }
+
+    if (files.some(file =>
+      file.name.toLowerCase().endsWith('.py')
+    )) {
+
+      if (attachments.length > 0) {
+        toast.error(
+          'Remove preview attachments before importing Python source.'
+        );
+        return;
+      }
+
+      try {
+        const selection = selectChatSourceFiles(files);
+        setSourceSelection(selection);
+        setAttachMenuOpen(false);
+      } catch (error) {
+        toast.error(
+          error instanceof Error
+            ? error.message
+            : 'Invalid Python source selection.'
+        );
+      }
+
+      return;
+    }
+
+    if (sourceSelection) {
+      toast.error(
+        'Finish or cancel the pending Python source import first.'
+      );
+      return;
+    }
+
     if (attachments.length + files.length > MOCK_UPLOAD_LIMITS.maxAttachmentsPerMessage) {
       toast.error(`Maximum ${MOCK_UPLOAD_LIMITS.maxAttachmentsPerMessage} files per message in preview mode.`);
       return;
@@ -354,6 +412,53 @@ export function ChatHomePage() {
     }
   };
 
+  const importChatSources = async () => {
+
+    if (!sourceSelection || isStreaming ||
+        sourceImportRef.current || attachments.length > 0) {
+      return;
+    }
+
+    sourceImportRef.current = true;
+    setSourceImportBusy(true);
+
+    try {
+
+      const project = await registerFolder(sourceSelection);
+
+      setRegisteredProjects(previous => [
+        ...previous.filter(item =>
+          item.repository_id !== project.repository_id
+        ),
+        project,
+      ]);
+
+      setRepositoryId(project.repository_id);
+      setChatMode('repository');
+      setProvider('local');
+      setWorkspacePanel('none');
+
+      setSourceSelection(null);
+
+      toast.success(
+        'Python source imported. Ask a question in Repository Chat.'
+      );
+
+    } catch (error) {
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : 'Local source import failed.'
+      );
+
+    } finally {
+
+      sourceImportRef.current = false;
+      setSourceImportBusy(false);
+    }
+  };
+
   const removeAttachment = (att: ChatAttachment) => {
     if (att.previewUrl) URL.revokeObjectURL(att.previewUrl);
     setAttachments((prev) => prev.filter((x) => !(x.name === att.name && x.previewUrl === att.previewUrl)));
@@ -364,6 +469,13 @@ export function ChatHomePage() {
     overrideMode?: ChatMode,
     overrideRepositoryId?: string,
   ) => {
+    if (sourceSelection || sourceImportRef.current) {
+      toast.error(
+        'Confirm or cancel the Python source import first.'
+      );
+      return;
+    }
+
     const text = (overrideText ?? draft).trim();
     if ((!text && attachments.length === 0) || isStreaming) return;
 
@@ -657,6 +769,60 @@ try {
         </div>
       )}
 
+      {sourceSelection && (
+        <section className="rounded-xl border border-[var(--nr-border)] p-4 space-y-3">
+
+          <div className="flex items-center gap-2">
+            <FileText className="w-4 h-4"/>
+            <p className="font-medium text-sm">
+              Python source attachments
+            </p>
+          </div>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            {sourceSelection.files.length} files ·
+            {' '}{sourceSelection.sourceBytes} bytes
+          </p>
+
+          <ul className="space-y-1 text-xs font-mono max-h-40 overflow-auto">
+            {sourceSelection.files.map(item => (
+              <li key={item.relativePath}>
+                {item.relativePath}
+              </li>
+            ))}
+          </ul>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            Files will be imported in full into an isolated local
+            project snapshot. No cloud transfer or source execution.
+            Review files for embedded secrets before confirming.
+          </p>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={sourceImportBusy || isStreaming}
+              onClick={() => void importChatSources()}
+              className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white disabled:opacity-50"
+            >
+              {sourceImportBusy
+                ? 'Importing...'
+                : 'Import and use in chat'}
+            </button>
+
+            <button
+              type="button"
+              disabled={sourceImportBusy}
+              onClick={() => setSourceSelection(null)}
+              className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+            >
+              Cancel
+            </button>
+          </div>
+
+        </section>
+      )}
+
       {/* Attachments preview strip */}
       {attachments.length > 0 && (
         <div className="flex flex-wrap gap-2">
@@ -921,6 +1087,19 @@ try {
         <div className="flex items-center justify-between gap-2 pt-1.5 px-1">
           <div ref={attachMenuRef} className="relative flex items-center gap-1.5">
             <input
+              ref={pythonFileInputRef}
+              type="file"
+              accept=".py"
+              multiple
+              disabled={sourceImportBusy || isStreaming}
+              className="hidden"
+              onChange={event => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                void handleFiles(files);
+              }}
+            />
+            <input
               ref={fileInputRef}
               type="file"
               multiple
@@ -1072,6 +1251,18 @@ try {
                   <Upload className="w-3.5 h-3.5" />
                   <span>{t(locale, 'attach.otherFile')}</span>
                 </button>
+                <button
+                  type="button"
+                  disabled={sourceImportBusy || isStreaming}
+                  onClick={() => {
+                    setAttachMenuOpen(false);
+                    pythonFileInputRef.current?.click();
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 text-xs hover:bg-[var(--nr-surface-hover)]"
+                >
+                  <FileText className="w-4 h-4"/>
+                  Python source files (local analysis)
+                </button>
                 <div className="my-1 border-t border-[var(--nr-border)]" />
                 <button
                   type="button"
@@ -1143,7 +1334,11 @@ try {
                 type="submit"
                 variant="primary"
                 size="sm"
-                disabled={!draft.trim() && attachments.length === 0}
+                disabled={
+                  sourceImportBusy ||
+                  Boolean(sourceSelection) ||
+                  (!draft.trim() && attachments.length === 0)
+                }
                 aria-label={t(locale, 'home.send')}
               >
                 <Send className="w-3.5 h-3.5" />

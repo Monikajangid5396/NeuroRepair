@@ -174,3 +174,26 @@ Additional verified results:
 Known limitations remain: session-only project storage,
 preview-only general chat attachments, incomplete ZIP import,
 and no imported-repository execution verification.
+
+## Python Attachment and Context Coverage Validation
+
+| Suite | Passed |
+|---|---:|
+| AI Engine | 400 |
+| Backend | 64 |
+| Frontend | 37 |
+| Repository Import | 7 |
+| Total | 508 |
+
+Live validation:
+
+- Browser Python attachment import passed.
+- Complete 931-byte source and SHA-256 integrity verified.
+- Targeted Qwen analysis correctly identified division by zero.
+- Complete-file static review covered both test functions.
+- Test fixture function coverage improved from 1/2 to 2/2.
+- No LLM inference required for the successful static review.
+- Existing context budgets preserved.
+- Original source unchanged.
+
+These results apply to the tested fixture, not arbitrary repositories.

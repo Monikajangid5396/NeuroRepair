@@ -37,6 +37,42 @@ const SENSITIVE = new Set([
 export function selectProjectFolder(
   input: File[],
 ): FolderSelection {
+  return selectSourceFiles(input, true);
+}
+
+export function selectChatSourceFiles(
+  input: File[],
+): FolderSelection {
+
+  if (input.some(file =>
+    file.name.includes('/') || file.name.includes('\\\\')
+  )) {
+    throw new Error('Unsafe attachment filename.');
+  }
+
+  const selection = selectSourceFiles(input, false);
+
+  if (selection.skipped > 0) {
+    throw new Error(
+      'Select only eligible Python source files. ' +
+      'Sensitive and unsupported files are not accepted.'
+    );
+  }
+
+  return {
+    ...selection,
+    name: 'Chat files - ' +
+      selection.files[0].relativePath.slice(0, 48) +
+      (selection.files.length > 1
+        ? ` (+${selection.files.length - 1})`
+        : ''),
+  };
+}
+
+function selectSourceFiles(
+  input: File[],
+  fromFolder: boolean,
+): FolderSelection {
   if (!input.length || input.length > 10000) {
     throw new Error('Select a folder containing at most 10,000 entries.');
   }
@@ -50,7 +86,9 @@ export function selectProjectFolder(
 
   for (const file of input) {
 
-    const path = file.webkitRelativePath;
+    const path = fromFolder
+      ? file.webkitRelativePath
+      : `Chat-source/${file.name}`;
 
     if (!path || path.includes('\\') || path.includes(':')) {
       throw new Error('Invalid folder selection.');

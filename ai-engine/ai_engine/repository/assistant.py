@@ -120,30 +120,6 @@ class RepositoryAssistant:
                 "after a supported analysis."
             )
 
-        if any(
-            chunk.reason == "file_scope"
-            for chunk in chunks
-        ):
-
-            question += (
-                "\n\nComplete-file review instructions:\n"
-                "Review every function in the supplied source. "
-                "For each function, write one concise bullet "
-                "describing its purpose and potential defects. "
-                "Inspect arithmetic operations, zero denominators, "
-                "invalid types, missing validation, and boundary cases. "
-                "Distinguish definite runtime errors from possible "
-                "business-rule issues. "
-                "Do not invent unsupported defects. "
-                "End every function bullet with the actual supporting "
-                "evidence citation, such as [E1]. "
-                "Do not claim that code was tested. "
-                "Only say insufficient evidence if the supplied "
-                "source cannot support an answer. "
-                "Do not append an insufficient-evidence statement "
-                "after a supported analysis."
-            )
-
         return json.dumps(
             {
                 "question": question,
@@ -262,6 +238,24 @@ class RepositoryAssistant:
 
                 break
 
+            # Deterministic static analysis uses bounded source
+            # evidence but does not require a model prompt.
+            static_answer = review_simple_arithmetic(
+                question,
+                candidate.chunks,
+            )
+
+            if static_answer is not None:
+
+                return RepositoryAnswer(
+                    answer=static_answer,
+                    evidence=self._references(candidate.chunks),
+                    cited_evidence_ids=("E1",),
+                    context_bytes=candidate.rendered_bytes,
+                    selected_context_budget=budget,
+                    model_result=None,
+                )
+
             payload = self._payload(
                 question,
                 candidate.chunks,
@@ -299,22 +293,6 @@ class RepositoryAssistant:
         references = self._references(
             selection.chunks
         )
-
-        static_answer = review_simple_arithmetic(
-            question,
-            selection.chunks,
-        )
-
-        if static_answer is not None:
-
-            return RepositoryAnswer(
-                answer=static_answer,
-                evidence=references,
-                cited_evidence_ids=("E1",),
-                context_bytes=selection.rendered_bytes,
-                selected_context_budget=selected_budget,
-                model_result=None,
-            )
 
         result = self.provider.chat(
             messages

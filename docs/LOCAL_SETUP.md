@@ -118,3 +118,13 @@ Limits:
 - No automatic source execution or patch application.
 - Expired project IDs do not fall back to another repository.
 - ZIP import and general chat attachments remain incomplete.
+
+## Python Chat Attachments
+
+- Open Chat and select Attach.
+- Choose Python source files (local analysis).
+- Review the selected files and confirm Import and use in chat.
+- Ask questions using the automatically selected repository.
+- Complete source bytes are imported, not truncated previews.
+- Imported source remains session-only and analysis-only.
+- Unsupported attachments and ZIP files remain incomplete.
