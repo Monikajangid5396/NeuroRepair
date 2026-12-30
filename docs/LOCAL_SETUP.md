@@ -194,7 +194,22 @@ Persistent chat attachment imports require additional confirmation.
 
 Persistent source is not encrypted. Review files for confidential
 information and secrets before importing. Project deletion and
-renaming are not yet available.
+renaming are available from the Local Project Registry.
 
 Running temporary mode does not load or delete existing persistent
 records. Restarting in persistent mode restores saved projects.
+
+## Managing Registered Projects
+
+1. Open http://localhost:3000/repositories.
+2. Find the imported project under Local Project Registry.
+3. Select Rename to change its display name.
+4. Select Delete project to open the confirmation panel.
+5. Select Confirm deletion to remove the registered project,
+   or Cancel to dismiss the confirmation.
+
+Original source files are never deleted by project management.
+Deleted projects cannot be selected for new analyses.
+
+Restart the server to reclaim retired project storage capacity.
+Existing conversations are not automatically removed.

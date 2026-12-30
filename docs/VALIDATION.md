@@ -298,3 +298,35 @@ Live validation:
 
 Manual browser confirmation interaction, power-loss recovery,
 project rename and project deletion remain pending.
+
+## Project Lifecycle Management Checkpoint
+
+Automated validation:
+
+- AI engine: 501 tests passed.
+- Backend: 80 tests passed.
+- Frontend: 74 tests passed.
+- Local repository import: 7 tests passed.
+- Total: 662 automated tests passed.
+- TypeScript checking: passed.
+- Production build: passed.
+
+Live verification:
+
+- Project rename persisted after server restart.
+- Repository identity and source fingerprints were preserved.
+- Mismatched deletion confirmation was rejected.
+- Unauthorized deletion was rejected.
+- Untrusted origin was rejected.
+- Direct project deletion returned HTTP 200.
+- Persistent record removal was verified.
+- Deleted project access returned HTTP 404.
+- Previously deleted project did not restore after restart.
+- Original test ZIP and its Python source were unchanged.
+
+The browser deletion confirmation was replaced with an inline
+confirmation panel. Compilation and service-level regression
+tests passed. Final registry absence was verified, but separate
+browser request traces are not recorded.
+
+Imported source execution remains disabled.

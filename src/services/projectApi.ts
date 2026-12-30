@@ -390,3 +390,75 @@ export async function registerArchive(
 
   return validateProject(result);
 }
+
+
+export async function renameProject(
+  repositoryId: string,
+  name: string,
+): Promise<RegisteredProject> {
+
+  if (!/^[0-9a-f]{32}$/.test(repositoryId)) {
+    throw new Error('Invalid repository identifier.');
+  }
+
+  const cleaned = name.trim();
+
+  if (!cleaned || cleaned.length > 80) {
+    throw new Error('Project name must contain 1–80 characters.');
+  }
+
+  const data = await projectRequest(
+    `/${repositoryId}/rename`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-NeuroRepair-Project': '1',
+      },
+      body: JSON.stringify({ name: cleaned }),
+    }
+  );
+
+  const result = validateProject(data);
+
+  if (
+    result.repository_id !== repositoryId ||
+    result.name !== cleaned
+  ) {
+    throw new Error('Unexpected renamed project response.');
+  }
+
+  return result;
+}
+
+export async function deleteProject(
+  repositoryId: string,
+): Promise<void> {
+
+  if (!/^[0-9a-f]{32}$/.test(repositoryId)) {
+    throw new Error('Invalid repository identifier.');
+  }
+
+  const data = await projectRequest(
+    `/${repositoryId}/delete`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-NeuroRepair-Project': '1',
+      },
+      body: JSON.stringify({
+        confirm_repository_id: repositoryId,
+      }),
+    }
+  );
+
+  if (
+    !data ||
+    data.repository_id !== repositoryId ||
+    data.deleted !== true ||
+    data.restart_required !== true
+  ) {
+    throw new Error('Invalid project deletion response.');
+  }
+}

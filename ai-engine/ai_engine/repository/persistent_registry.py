@@ -228,7 +228,13 @@ class PersistentProjectRegistry(ProjectRegistry):
             record.stem,
         )
 
-    def _save(self, info: ProjectInfo, files):
+    def _save(
+        self,
+        info: ProjectInfo,
+        files,
+        *,
+        replace_existing=False,
+    ):
 
         document = {
             "version": SCHEMA_VERSION,
@@ -278,7 +284,12 @@ class PersistentProjectRegistry(ProjectRegistry):
                 stream.flush()
                 os.fsync(stream.fileno())
 
-            if destination.exists():
+            if replace_existing:
+
+                require_private_file(destination.lstat())
+
+            elif destination.exists():
+
                 raise RegistryError(
                     "Project storage already exists."
                 )
@@ -318,6 +329,99 @@ class PersistentProjectRegistry(ProjectRegistry):
                 ) from None
 
             return info
+
+    def rename_project(
+        self,
+        repository_id: str,
+        name: str,
+    ) -> ProjectInfo:
+
+        with self._lock:
+
+            if self._closed:
+                raise RegistryError("Registry is closed.")
+
+            updated = self._renamed_project(
+                repository_id,
+                name,
+            )
+
+            files = []
+
+            try:
+
+                for item in updated.files:
+
+                    parts = validate_relative_path(
+                        item.relative_path
+                    )
+
+                    path = updated.root.joinpath(*parts)
+
+                    with path.open("rb") as stream:
+
+                        content = stream.read(
+                            MAX_FILE_BYTES + 1
+                        )
+
+                    if (
+                        len(content) != item.size_bytes
+                        or hashlib.sha256(content).hexdigest()
+                        != item.sha256
+                    ):
+                        raise RegistryError(
+                            "Source integrity check failed."
+                        )
+
+                    files.append(
+                        (item.relative_path, content)
+                    )
+
+                self._save(
+                    updated.info,
+                    files,
+                    replace_existing=True,
+                )
+
+            except (OSError, RegistryError):
+
+                raise RegistryError(
+                    "Project could not be renamed safely."
+                ) from None
+
+            self._projects[repository_id] = updated
+
+            return updated.info
+
+    def delete_project(
+        self,
+        repository_id: str,
+    ) -> ProjectInfo:
+
+        with self._lock:
+
+            if self._closed:
+                raise RegistryError("Registry is closed.")
+
+            self._get(repository_id)
+
+            record = (
+                self._directory / f"{repository_id}.json"
+            )
+
+            try:
+
+                require_private_file(record.lstat())
+
+                record.unlink()
+
+            except (OSError, RegistryError):
+
+                raise RegistryError(
+                    "Persistent project record could not be removed."
+                ) from None
+
+            return super().delete_project(repository_id)
 
     def close(self):
 

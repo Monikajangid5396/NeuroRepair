@@ -320,6 +320,47 @@ async function startServer() {
     }
   );
 
+  for (const action of ['rename', 'delete'] as const) {
+
+    app.post(
+      `/neurorepair-local-api/api/projects/:repositoryId/${action}`,
+      (req, res) => {
+
+        const id = req.params.repositoryId;
+
+        if (
+          !req.get('origin') ||
+          req.get('X-NeuroRepair-Project') !== '1'
+        ) {
+
+          res.status(403).json({
+            detail: 'Explicit local project action required.',
+          });
+
+          return;
+        }
+
+        if (
+          typeof id !== 'string' ||
+          !/^[0-9a-f]{32}$/.test(id)
+        ) {
+
+          res.status(404).json({
+            detail: 'Repository not found.',
+          });
+
+          return;
+        }
+
+        return forwardLocalRequest(
+          req,
+          res,
+          `/api/projects/${id}/${action}`
+        );
+      }
+    );
+  }
+
   app.get(
     '/neurorepair-local-api/api/projects/storage',
     (req, res) =>

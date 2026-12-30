@@ -186,6 +186,70 @@ async def project_storage_status(request: Request):
     )
 
 
+async def forward_management(
+    request: Request,
+    repository_id: str,
+    action: str,
+):
+
+    token = authorize_proxy(request)
+
+    if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+        raise HTTPException(404, "Repository not found.")
+
+    if action not in ("rename", "delete"):
+        raise HTTPException(404, "Invalid project action.")
+
+    content_type = request.headers.get(
+        "content-type", ""
+    ).split(";")[0].strip().lower()
+
+    if content_type != "application/json":
+        raise HTTPException(415, "JSON request required.")
+
+    body = bytearray()
+
+    async for chunk in request.stream():
+
+        if len(body) + len(chunk) > 2048:
+            raise HTTPException(413, "Request too large.")
+
+        body.extend(chunk)
+
+    return await forward_project_request(
+        "POST",
+        f"/api/projects/{repository_id}/{action}",
+        token,
+        bytes(body),
+    )
+
+
+@router.post("/{repository_id}/rename")
+async def rename_project(
+    repository_id: str,
+    request: Request,
+):
+
+    return await forward_management(
+        request,
+        repository_id,
+        "rename",
+    )
+
+
+@router.post("/{repository_id}/delete")
+async def delete_project(
+    repository_id: str,
+    request: Request,
+):
+
+    return await forward_management(
+        request,
+        repository_id,
+        "delete",
+    )
+
+
 @router.get("/{repository_id}/files")
 async def list_files(
     repository_id: str,

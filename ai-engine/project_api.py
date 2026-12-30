@@ -2,6 +2,7 @@ import base64
 import binascii
 import hmac
 import os
+import re
 
 from dataclasses import asdict
 
@@ -57,6 +58,44 @@ class ArchiveUpload(BaseModel):
         min_length=1,
         max_length=4 * ((MAX_ZIP_BYTES + 2) // 3),
     )
+
+
+class ProjectRename(BaseModel):
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    name: str = Field(min_length=1, max_length=80)
+
+
+class ProjectDeletion(BaseModel):
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    confirm_repository_id: str = Field(
+        min_length=32,
+        max_length=32,
+    )
+
+
+async def read_management_body(request: Request):
+
+    content_type = request.headers.get(
+        "content-type", ""
+    ).split(";")[0].strip().lower()
+
+    if content_type != "application/json":
+        raise HTTPException(415, "JSON request required.")
+
+    body = bytearray()
+
+    async for chunk in request.stream():
+
+        if len(body) + len(chunk) > 2048:
+            raise HTTPException(413, "Request too large.")
+
+        body.extend(chunk)
+
+    return bytes(body)
 
 
 def require_token(request: Request):
@@ -241,6 +280,94 @@ def build_project_router(registry: ProjectRegistry):
         return {
             "storage_mode": registry.storage_mode,
             "execution_enabled": False,
+        }
+
+    @router.post("/{repository_id}/rename")
+    async def rename_project(
+        repository_id: str,
+        request: Request,
+        response: Response,
+    ):
+
+        require_token(request)
+
+        if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+            raise HTTPException(404, "Repository not found.")
+
+        body = await read_management_body(request)
+
+        try:
+
+            data = ProjectRename.model_validate_json(body)
+
+            info = await run_in_threadpool(
+                registry.rename_project,
+                repository_id,
+                data.name,
+            )
+
+        except ProjectNotFoundError:
+
+            raise HTTPException(
+                404, "Repository not found."
+            ) from None
+
+        except (ValidationError, RegistryError):
+
+            raise HTTPException(
+                422, "Project could not be renamed."
+            ) from None
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return asdict(info)
+
+    @router.post("/{repository_id}/delete")
+    async def delete_project(
+        repository_id: str,
+        request: Request,
+        response: Response,
+    ):
+
+        require_token(request)
+
+        if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+            raise HTTPException(404, "Repository not found.")
+
+        body = await read_management_body(request)
+
+        try:
+
+            data = ProjectDeletion.model_validate_json(body)
+
+            if data.confirm_repository_id != repository_id:
+                raise HTTPException(
+                    422, "Explicit project confirmation required."
+                )
+
+            await run_in_threadpool(
+                registry.delete_project,
+                repository_id,
+            )
+
+        except ProjectNotFoundError:
+
+            raise HTTPException(
+                404, "Repository not found."
+            ) from None
+
+        except (ValidationError, RegistryError):
+
+            raise HTTPException(
+                422, "Project could not be deleted."
+            ) from None
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return {
+            "repository_id": repository_id,
+            "deleted": True,
+            "restart_required": True,
         }
 
     @router.get("/{repository_id}/files")

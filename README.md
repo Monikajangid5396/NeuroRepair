@@ -90,11 +90,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 482 |
-| Backend | 75 |
-| Frontend | 67 |
+| AI engine | 501 |
+| Backend | 80 |
+| Frontend | 74 |
 | Repository import | 7 |
-| Total | 631 |
+| Total | 662 |
 
 TypeScript and production build passed.
 
@@ -304,6 +304,38 @@ Limitations: persistent source is not encrypted and the registry
 remains limited to four projects. SHA-256 checks are not a substitute
 for authenticated storage against same-user modifications.
 Crash and sudden power-loss recovery are not fully validated.
-Project deletion, rename and proposal persistence remain pending.
+Project renaming and deletion are implemented. Proposal persistence remains pending.
 Manual browser confirmation interaction testing is not recorded
 as completed.
+
+## Local Project Lifecycle Management
+
+Registered projects can be managed through the Repositories page.
+
+Implemented operations:
+
+- View registered source inventory.
+- Open repository-specific AI chat.
+- Rename projects without changing repository identifiers.
+- Preserve source bytes and fingerprints during renaming.
+- Remove registered projects with explicit confirmation.
+- Remove persistent project records.
+- Reject unknown project identifiers and unauthorized actions.
+- Preserve unrelated projects and original uploaded files.
+
+Project names and deletion state survive server restart in
+persistent storage mode.
+
+Deletion removes the registered project and its persistent record.
+Temporary working snapshots remain until registry shutdown so
+existing analysis operations are not interrupted. Their capacity
+is reclaimed after server restart.
+
+Deletion does not remove existing conversations or provide
+cryptographic secure erasure.
+
+Live rename persistence, direct API deletion, post-restart absence
+and preservation of the original test ZIP were verified.
+The inline browser confirmation was implemented and compiled;
+the final registry check alone does not establish every browser
+interaction.

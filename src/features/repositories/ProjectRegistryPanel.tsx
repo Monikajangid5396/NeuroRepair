@@ -9,6 +9,8 @@ import {
   registerArchive,
   listProjects,
   getProjectStorage,
+  renameProject,
+  deleteProject,
   listProjectFiles,
 } from '../../services/projectApi';
 
@@ -24,6 +26,15 @@ export function ProjectRegistryPanel() {
 
   const [storageMode, setStorageMode] =
     useState<ProjectStorageMode | null>(null);
+
+  const [editing, setEditing] =
+    useState<string | null>(null);
+
+  const [newName, setNewName] = useState('');
+
+  const [deleting, setDeleting] =
+    useState<string | null>(null);
+  const [notice, setNotice] = useState('');
 
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
   const [selection, setSelection] = useState<FolderSelection | null>(null);
@@ -107,6 +118,97 @@ export function ProjectRegistryPanel() {
       setError(err instanceof Error ? err.message : 'Import failed.');
 
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveName(project: RegisteredProject) {
+
+    if (busy || !newName.trim()) return;
+
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+
+      const updated = await renameProject(
+        project.repository_id,
+        newName
+      );
+
+      setProjects(previous =>
+        previous.map(item =>
+          item.repository_id === updated.repository_id
+            ? updated
+            : item
+        )
+      );
+
+      setEditing(null);
+      setNotice('Project renamed.');
+
+    } catch (error) {
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to rename project.'
+      );
+
+    } finally {
+
+      setBusy(false);
+    }
+  }
+
+  async function removeProject(project: RegisteredProject) {
+
+    if (
+      busy ||
+      deleting !== project.repository_id
+    ) return;
+
+    setBusy(true);
+    setError('');
+    setNotice('');
+
+    try {
+
+      await deleteProject(project.repository_id);
+
+      setDeleting(null);
+
+      setProjects(previous =>
+        previous.filter(item =>
+          item.repository_id !== project.repository_id
+        )
+      );
+
+      if (selected === project.repository_id) {
+
+        setSelected(null);
+        setInventory([]);
+      }
+
+      if (editing === project.repository_id) {
+        setEditing(null);
+      }
+
+      setNotice(
+        'Project removed. Restart the server to reclaim its storage slot.'
+      );
+
+    } catch (error) {
+
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Unable to delete project.'
+      );
+
+    } finally {
+
       setBusy(false);
     }
   }
@@ -332,6 +434,12 @@ export function ProjectRegistryPanel() {
         </div>
       )}
 
+      {notice && (
+        <p role="status" className="text-sm text-[var(--nr-fg-muted)]">
+          {notice}
+        </p>
+      )}
+
       {error && (
         <p role="alert" className="text-sm text-[var(--nr-danger)]">
           {error}
@@ -383,6 +491,125 @@ export function ProjectRegistryPanel() {
                   </li>
                 ))}
               </ul>
+            )}
+
+            <div className="flex flex-wrap gap-2">
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(project.repository_id);
+                  setDeleting(null);
+                  setNewName(project.name);
+                  setNotice('');
+                  setError('');
+                }}
+                className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+              >
+                Rename
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setDeleting(project.repository_id);
+                  setEditing(null);
+                  setError('');
+                  setNotice('');
+                }}
+                className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs text-[var(--nr-danger)]"
+              >
+                Delete project
+              </button>
+
+            </div>
+
+            {deleting === project.repository_id && (
+
+              <div
+                role="group"
+                aria-label="Confirm project deletion"
+                className="rounded-lg border border-red-500/60 p-3 space-y-3"
+              >
+
+                <p className="text-sm font-semibold">
+                  Delete imported project {project.name}?
+                </p>
+
+                <p className="text-xs text-[var(--nr-fg-muted)]">
+                  The registered project and saved persistent record
+                  will be removed. Original source files and existing
+                  conversations remain unchanged.
+                  Restart the server to reclaim temporary storage.
+                </p>
+
+                <div className="flex flex-wrap gap-2">
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setDeleting(null)}
+                    className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+                  >
+                    Cancel
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void removeProject(project)}
+                    className="rounded-lg bg-red-600 px-3 py-2 text-xs text-white"
+                  >
+                    {busy ? 'Removing...' : 'Confirm deletion'}
+                  </button>
+
+                </div>
+
+              </div>
+            )}
+
+            {editing === project.repository_id && (
+
+              <div className="space-y-2">
+
+                <label className="block text-xs">
+                  New project name
+
+                  <input
+                    type="text"
+                    value={newName}
+                    maxLength={80}
+                    disabled={busy}
+                    onChange={event => setNewName(event.target.value)}
+                    className="mt-1 block w-full rounded-lg border border-[var(--nr-border)] bg-transparent p-2"
+                  />
+                </label>
+
+                <div className="flex gap-2">
+
+                  <button
+                    type="button"
+                    disabled={busy || !newName.trim()}
+                    onClick={() => void saveName(project)}
+                    className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white"
+                  >
+                    Save name
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => setEditing(null)}
+                    className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs"
+                  >
+                    Cancel
+                  </button>
+
+                </div>
+
+              </div>
             )}
 
             <Link

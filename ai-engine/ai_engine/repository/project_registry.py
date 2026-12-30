@@ -4,7 +4,7 @@ import tempfile
 import threading
 import uuid
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from ai_engine.repository.scanner import RepositoryScanner
@@ -109,6 +109,19 @@ def validate_relative_path(path: str) -> tuple[str, ...]:
     return parts
 
 
+def validate_project_name(name: str) -> str:
+
+    if (
+        not isinstance(name, str)
+        or not name.strip()
+        or len(name.strip()) > 80
+        or any(not character.isprintable() for character in name)
+    ):
+        raise RegistryError("Invalid project name.")
+
+    return name.strip()
+
+
 class ProjectRegistry:
 
     storage_mode = "temporary"
@@ -121,6 +134,7 @@ class ProjectRegistry:
 
         self._root = Path(self._storage.name)
         self._projects = {}
+        self._retired = set()
         self._lock = threading.RLock()
 
     def register(
@@ -142,13 +156,7 @@ class ProjectRegistry:
         repository_id: str,
     ) -> ProjectInfo:
 
-        if (
-            not isinstance(name, str)
-            or not name.strip()
-            or len(name.strip()) > 80
-            or any(not character.isprintable() for character in name)
-        ):
-            raise RegistryError("Invalid project name.")
+        name = validate_project_name(name)
 
         if not files:
             raise RegistryError("No Python source files provided.")
@@ -184,10 +192,13 @@ class ProjectRegistry:
 
         with self._lock:
 
-            if len(self._projects) >= MAX_PROJECTS:
+            if len(self._projects) + len(self._retired) >= MAX_PROJECTS:
                 raise RegistryCapacityError("Project registry is full.")
 
-            if repository_id in self._projects:
+            if (
+                repository_id in self._projects
+                or repository_id in self._retired
+            ):
                 raise RegistryError("Duplicate repository identifier.")
 
             root = self._root / repository_id
@@ -281,8 +292,62 @@ class ProjectRegistry:
         with self._lock:
             return self._get(repository_id).root
 
+    def _renamed_project(
+        self,
+        repository_id: str,
+        name: str,
+    ) -> _Project:
+
+        project = self._get(repository_id)
+
+        return replace(
+            project,
+            info=replace(
+                project.info,
+                name=validate_project_name(name),
+            ),
+        )
+
+    def rename_project(
+        self,
+        repository_id: str,
+        name: str,
+    ) -> ProjectInfo:
+
+        with self._lock:
+
+            updated = self._renamed_project(
+                repository_id,
+                name,
+            )
+
+            self._projects[repository_id] = updated
+
+            return updated.info
+
+    def delete_project(
+        self,
+        repository_id: str,
+    ) -> ProjectInfo:
+
+        with self._lock:
+
+            project = self._get(repository_id)
+
+            self._retired.add(repository_id)
+
+            del self._projects[repository_id]
+
+            # Existing analyses may still hold this immutable
+            # snapshot root. Retain it until registry shutdown.
+            # Retired slots remain bounded and are reclaimed
+            # when the server restarts.
+
+            return project.info
+
     def close(self):
 
         with self._lock:
             self._projects.clear()
+            self._retired.clear()
             self._storage.cleanup()
