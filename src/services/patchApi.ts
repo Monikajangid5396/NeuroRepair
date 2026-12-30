@@ -8,6 +8,7 @@ export interface PatchRequest {
 }
 
 export interface PatchResult {
+  proposal_id?: string;
   status: 'proposed' | 'rejected' | 'abstained';
   reason: string;
   relative_path: string | null;

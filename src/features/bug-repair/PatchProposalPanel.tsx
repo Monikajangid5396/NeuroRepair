@@ -1,3 +1,4 @@
+import { BehavioralVerificationPanel } from './BehavioralVerificationPanel';
 import { useState } from 'react';
 
 import {
@@ -252,6 +253,21 @@ export function PatchProposalPanel({
                 is pending. This patch has not been applied.
 
               </div>
+
+              {repositoryId &&
+               result.proposal_id &&
+               result.source_sha256 &&
+               result.relative_path && (
+
+                <BehavioralVerificationPanel
+                  key={result.proposal_id}
+                  repositoryId={repositoryId}
+                  proposalId={result.proposal_id}
+                  sourceSha256={result.source_sha256}
+                  relativePath={result.relative_path}
+                />
+
+              )}
 
             </>
 

@@ -1,5 +1,5 @@
 export function projectRepairEndpoint(
-  action: 'localize' | 'propose-patch',
+  action: 'localize' | 'propose-patch' | 'verify-behavior',
   repositoryId?: string,
 ) {
 
@@ -8,6 +8,11 @@ export function projectRepairEndpoint(
   };
 
   if (repositoryId === undefined) {
+
+    if (action === 'verify-behavior') {
+      throw new Error('Registered project required.');
+    }
+
     return {
       url: `/neurorepair-local-api/api/repository/${action}`,
       headers,

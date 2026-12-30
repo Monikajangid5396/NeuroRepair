@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from pathlib import Path
 from threading import Lock
@@ -9,7 +10,15 @@ from fastapi import APIRouter, Depends
 from conversation_api import require_lab_token
 from repository_api import api_error, resolve_registered_root
 
-from ai_engine.repository.project_registry import ProjectRegistry
+from ai_engine.repository.project_registry import (
+    ProjectRegistry,
+    MAX_PROJECTS,
+)
+
+from ai_engine.sandbox.project_behavior import (
+    BehavioralRequest,
+    verify_project_proposal,
+)
 
 from ai_engine.providers.base import BaseModelProvider
 from ai_engine.exceptions import ProviderError
@@ -40,6 +49,10 @@ def build_patch_router(
 
     service = PatchGenerationService(provider)
     lock = Lock()
+
+    # Latest proposal per registered project.
+    # Session-only storage, bounded by registry capacity.
+    proposals = {}
 
     @router.post("/propose-patch")
     def propose_patch(report: BugReport):
@@ -79,11 +92,63 @@ def build_patch_router(
             repository_id,
         )
 
-        return propose_root(root, report)
+        return propose_root(root, report, repository_id)
+
+    @router.post("/projects/{repository_id}/verify-behavior")
+    def verify_registered_behavior(
+        repository_id: str,
+        request: BehavioralRequest,
+    ):
+
+        root = resolve_registered_root(
+            registry,
+            repository_id,
+        )
+
+        if not lock.acquire(blocking=False):
+            raise api_error(
+                409,
+                "PATCH_BUSY",
+                "Another patch request is running."
+            )
+
+        try:
+
+            stored = proposals.get(repository_id)
+
+            if (
+                stored is None
+                or stored[0] != request.proposal_id
+            ):
+                raise api_error(
+                    404,
+                    "PROPOSAL_NOT_FOUND",
+                    "Generate a new project patch first."
+                )
+
+            proposal_id, proposal = stored
+
+            result = verify_project_proposal(
+                root,
+                proposal,
+                request.cases,
+            )
+
+            return {
+                **asdict(result),
+                "repository_id": repository_id,
+                "proposal_id": proposal_id,
+                "relative_path": proposal.relative_path,
+                "source_sha256": proposal.source_sha256,
+            }
+
+        finally:
+            lock.release()
 
     def propose_root(
         root: Path,
         report: BugReport,
+        repository_id: str | None = None,
     ):
 
         if not lock.acquire(blocking=False):
@@ -96,12 +161,35 @@ def build_patch_router(
 
         try:
 
+            if repository_id is not None:
+                proposals.pop(repository_id, None)
+
             proposal = service.propose(
                 str(root),
                 report
             )
 
-            return asdict(proposal)
+            result = asdict(proposal)
+
+            if (
+                repository_id is not None
+                and proposal.status == "proposed"
+                and proposal.syntax_valid
+            ):
+
+                if len(proposals) >= MAX_PROJECTS:
+                    del proposals[next(iter(proposals))]
+
+                proposal_id = uuid.uuid4().hex
+
+                proposals[repository_id] = (
+                    proposal_id,
+                    proposal,
+                )
+
+                result["proposal_id"] = proposal_id
+
+            return result
 
         except RepositoryLimitError:
 

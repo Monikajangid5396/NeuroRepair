@@ -371,7 +371,7 @@ async function startServer() {
     }
   );
 
-  for (const action of ['localize', 'propose-patch'] as const) {
+  for (const action of ['localize', 'propose-patch', 'verify-behavior'] as const) {
 
     app.post(
       `/neurorepair-local-api/api/projects/:repositoryId/${action}`,

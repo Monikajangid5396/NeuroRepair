@@ -144,5 +144,49 @@ class ProjectRepairProxyTests(unittest.TestCase):
         self.forward.assert_not_awaited()
 
 
+    def test_behavioral_verification_exact_endpoint(self):
+
+        payload = {
+            "proposal_id": "b" * 32,
+            "cases": [
+                {"args": [200, 20], "expected": 160},
+                {"args": [500, 10], "expected": 450},
+            ],
+        }
+
+        response = self.client.post(
+            self.endpoint("verify-behavior"),
+            headers=self.headers,
+            json=payload,
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        method, endpoint, token, body = (
+            self.forward.await_args.args
+        )
+
+        self.assertEqual(method, "POST")
+
+        self.assertEqual(
+            endpoint,
+            f"/api/repository/projects/{PROJECT_ID}/verify-behavior",
+        )
+
+        self.assertEqual(token, TOKEN)
+        self.assertEqual(json.loads(body), payload)
+
+    def test_behavioral_verification_requires_token(self):
+
+        response = self.client.post(
+            self.endpoint("verify-behavior"),
+            json={},
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+        self.forward.assert_not_awaited()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -157,3 +157,21 @@ generate a static patch proposal.
 
 Imported projects cannot execute source or automatically
 apply patches. Trusted demo execution remains separate.
+
+
+## Independent Behavioral Verification
+
+1. Import a supported Python project.
+2. Select Repair bug and localize a reported defect.
+3. Generate a minimal patch proposal.
+4. Open Behavioral Verification below the proposed diff.
+5. Provide 2 to 32 independent numeric test cases.
+6. Enter positional arguments and expected outputs.
+7. Run behavioral checks.
+8. Review original and patched results.
+
+Only supported numeric AST constructs are interpreted.
+Imported Python modules are not executed.
+
+Behavioral results are not Docker execution verification
+and do not automatically approve or apply patches.

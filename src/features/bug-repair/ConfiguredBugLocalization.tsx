@@ -347,7 +347,7 @@ export function ConfiguredBugLocalization({
                 <VerifiedRepairPanel report={submittedReport} />
               ) : (
                 <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-600">
-                  Imported projects support static repair proposals only.
+                  Imported projects support static repair proposals and restricted numeric behavioral checks.
                   Execution verification is disabled.
                 </div>
               )}

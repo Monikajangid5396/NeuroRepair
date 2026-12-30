@@ -248,3 +248,25 @@ These results apply to the tested fixture, not arbitrary repositories.
 - Patch not automatically applied.
 - Imported projects remain analysis and static repair only.
 - No security guarantees against malicious test fabrication.
+
+
+## Independent Behavioral Verification Results
+
+- AI engine: 461 tests passed.
+- Backend: 72 tests passed.
+- Frontend: 62 tests passed.
+- Local import: 7 tests passed.
+- Total: 602 automated tests passed.
+- Project and proposal isolation verified.
+- Cross-project proposal reuse rejected.
+- Stale source fingerprints rejected.
+- Expired proposals rejected.
+- Invalid numeric inputs rejected.
+- Arbitrary client replacement code rejected.
+- Real local Qwen generated a percentage-discount patch.
+- Original function passed 1 of 4 supplied cases.
+- Patched function passed 4 of 4 supplied cases.
+- Restricted behavioral checks passed.
+- Imported source execution was not performed.
+- No automatic patch approval or application.
+- LLM diagnosis consistency remains an improvement area.

@@ -46,7 +46,7 @@ async def forward_project_request(
 ):
 
     analysis_request = endpoint.endswith(
-        ("/analyze", "/localize", "/propose-patch")
+        ("/analyze", "/localize", "/propose-patch", "/verify-behavior")
     )
 
     try:
@@ -242,7 +242,7 @@ async def forward_project_repair(
     if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
         raise HTTPException(404, "Repository not found.")
 
-    if action not in {"localize", "propose-patch"}:
+    if action not in {"localize", "propose-patch", "verify-behavior"}:
         raise HTTPException(404, "Unsupported project action.")
 
     content_type = request.headers.get(
@@ -290,4 +290,18 @@ async def propose_project_patch(
         repository_id,
         request,
         "propose-patch",
+    )
+
+
+
+@router.post("/{repository_id}/verify-behavior")
+async def verify_project_behavior(
+    repository_id: str,
+    request: Request,
+):
+
+    return await forward_project_repair(
+        repository_id,
+        request,
+        "verify-behavior",
     )

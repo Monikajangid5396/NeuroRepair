@@ -21,6 +21,7 @@ generation and execution-verified repair.
 - Python file, folder and ZIP archive imports.
 - Imported project bug localization.
 - Imported project minimal patch generation.
+- Independent numeric behavioral verification.
 - Hardened trusted demo Docker execution verification.
 - Human review and verified patch export.
 
@@ -89,11 +90,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 434 |
-| Backend | 70 |
-| Frontend | 52 |
+| AI engine | 461 |
+| Backend | 72 |
+| Frontend | 62 |
 | Repository import | 7 |
-| Total | 563 |
+| Total | 602 |
 
 TypeScript and production build passed.
 
@@ -122,13 +123,43 @@ These safeguards do not guarantee authentic test results
 from malicious uploaded code. Imported project execution
 remains disabled.
 
+### Independent Behavioral Verification
+
+Imported projects support restricted AST-based behavioral
+analysis of simple numeric functions.
+
+- Server-issued proposal identifiers.
+- Exact project and proposal binding.
+- Original source SHA256 revalidation.
+- Independent user-defined input and expected output cases.
+- Baseline and patched expression comparison.
+- No eval, exec or imported Python module execution.
+- No automatic patch application or repair approval.
+
+Live inventory project experiment:
+
+| Input | Expected | Original | Patched |
+|---|---:|---:|---:|
+| 200, 20 | 160 | 180 | 160 |
+| 500, 10 | 450 | 490 | 450 |
+| 250, 100 | 0 | 150 | 0 |
+| 800, 0 | 800 | 800 | 800 |
+
+The original function passed one of four supplied cases.
+The proposed function passed all four cases.
+
+This result is restricted behavioral evidence, not full
+Python semantics or Docker-based execution verification.
+The supported subset excludes imports, arbitrary calls,
+external dependencies and general-purpose source execution.
+
 ### Security and Limitations
 
 - Imported projects remain temporary and isolated.
 - Source filenames are filtered for known sensitive names.
 - Filename filtering does not guarantee secret-free source.
 - No automatic cloud transfer or patch application.
-- Imported project execution verification is pending.
+- Imported project Docker execution verification is pending.
 - Trusted demo execution is available separately.
 - Some frontend features remain previews.
 - Research benchmark evaluations are pending.
