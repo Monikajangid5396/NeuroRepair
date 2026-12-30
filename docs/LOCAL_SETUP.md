@@ -113,8 +113,8 @@ Limits:
 - Maximum 2 MiB of source per project.
 - Sensitive filenames and excluded directories are filtered.
 - Filename filtering does not guarantee secret-free source.
-- Registered projects are temporary, local and analysis-only.
-- Server restart clears registered projects.
+- Registered projects are local and analysis-only.
+- Server restart clears temporary projects. Persistent projects are restored when persistence is enabled.
 - No automatic source execution or patch application.
 - Expired project IDs do not fall back to another repository.
 - Non-Python, non-ZIP chat attachments remain incomplete.
@@ -126,7 +126,7 @@ Limits:
 - Review the selected files and confirm Import and use in chat.
 - Ask questions using the automatically selected repository.
 - Complete source bytes are imported, not truncated previews.
-- Imported source remains session-only and analysis-only.
+- Imported source remains analysis-only. Its retention depends on the selected server storage mode.
 - Unsupported attachments and ZIP files remain incomplete.
 
 
@@ -145,7 +145,7 @@ Limits:
 - Archives are processed without filesystem extraction.
 - Sensitive filenames and unsupported files are excluded.
 - Filename filtering does not guarantee removal of all secrets.
-- Imported projects are temporary and analysis-only.
+- Imported projects are analysis-only, with optional local persistence.
 - No automatic cloud transfer or source execution.
 
 
@@ -175,3 +175,26 @@ Imported Python modules are not executed.
 
 Behavioral results are not Docker execution verification
 and do not automatically approve or apply patches.
+
+## Optional Persistent Project Storage
+
+Temporary mode:
+
+    python scripts/run_local_demo.py
+
+Persistent mode:
+
+    python scripts/run_local_demo.py --persist-projects
+
+Project source is stored locally under
+`~/.local/share/neurorepair/projects/`.
+
+The Repositories page displays the actual server storage mode.
+Persistent chat attachment imports require additional confirmation.
+
+Persistent source is not encrypted. Review files for confidential
+information and secrets before importing. Project deletion and
+renaming are not yet available.
+
+Running temporary mode does not load or delete existing persistent
+records. Restarting in persistent mode restores saved projects.

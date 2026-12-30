@@ -270,3 +270,31 @@ These results apply to the tested fixture, not arbitrary repositories.
 - Imported source execution was not performed.
 - No automatic patch approval or application.
 - LLM diagnosis consistency remains an improvement area.
+
+## Persistent Project Registry Checkpoint
+
+Validation results:
+
+- AI engine: 482 tests passed.
+- Backend: 75 tests passed.
+- Frontend: 67 tests passed.
+- Local repository import: 7 tests passed.
+- Total: 631 automated tests passed.
+- TypeScript static checking: passed.
+- Production build: passed.
+
+Live validation:
+
+- Actual server restart restored the imported project.
+- Original repository identifier was preserved.
+- Source SHA-256 fingerprint was preserved.
+- Restored repository analysis returned both expected functions.
+- Unknown repository requests did not fall back.
+- Storage directory permission 0700 was verified.
+- Persistent record permission 0600 was verified.
+- Internal storage API authentication was verified.
+- Untrusted origin was rejected.
+- Imported source execution remained disabled.
+
+Manual browser confirmation interaction, power-loss recovery,
+project rename and project deletion remain pending.

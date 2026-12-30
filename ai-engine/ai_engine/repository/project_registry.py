@@ -111,6 +111,8 @@ def validate_relative_path(path: str) -> tuple[str, ...]:
 
 class ProjectRegistry:
 
+    storage_mode = "temporary"
+
     def __init__(self):
 
         self._storage = tempfile.TemporaryDirectory(
@@ -125,6 +127,19 @@ class ProjectRegistry:
         self,
         name: str,
         files: list[tuple[str, bytes]],
+    ) -> ProjectInfo:
+
+        return self._register(
+            name,
+            files,
+            uuid.uuid4().hex,
+        )
+
+    def _register(
+        self,
+        name: str,
+        files: list[tuple[str, bytes]],
+        repository_id: str,
     ) -> ProjectInfo:
 
         if (
@@ -172,7 +187,9 @@ class ProjectRegistry:
             if len(self._projects) >= MAX_PROJECTS:
                 raise RegistryCapacityError("Project registry is full.")
 
-            repository_id = uuid.uuid4().hex
+            if repository_id in self._projects:
+                raise RegistryError("Duplicate repository identifier.")
+
             root = self._root / repository_id
             root.mkdir(mode=0o700)
 

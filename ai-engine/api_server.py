@@ -142,9 +142,15 @@ app.include_router(
 
 
 from project_api import build_project_router
-from ai_engine.repository.project_registry import ProjectRegistry
+import atexit
 
-project_registry = ProjectRegistry()
+from ai_engine.repository.registry_config import (
+    create_project_registry,
+)
+
+project_registry = create_project_registry()
+
+atexit.register(project_registry.close)
 
 app.include_router(
     build_repository_router(provider, project_registry)

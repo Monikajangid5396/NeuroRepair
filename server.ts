@@ -321,6 +321,14 @@ async function startServer() {
   );
 
   app.get(
+    '/neurorepair-local-api/api/projects/storage',
+    (req, res) =>
+      forwardLocalRequest(
+        req, res, '/api/projects/storage'
+      )
+  );
+
+  app.get(
     '/neurorepair-local-api/api/projects',
     (req, res) =>
       forwardLocalRequest(req, res, '/api/projects')

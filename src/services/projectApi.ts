@@ -224,6 +224,30 @@ function validateProject(data: unknown): RegisteredProject {
   return item;
 }
 
+export type ProjectStorageMode =
+  'temporary' | 'persistent';
+
+export async function getProjectStorage(
+  signal?: AbortSignal,
+): Promise<ProjectStorageMode> {
+
+  const data = await projectRequest(
+    '/storage',
+    { signal, cache: 'no-store' }
+  );
+
+  if (
+    !data ||
+    !['temporary', 'persistent'].includes(data.storage_mode) ||
+    data.execution_enabled !== false
+  ) {
+    throw new Error('Invalid project storage status.');
+  }
+
+  return data.storage_mode;
+}
+
+
 export async function listProjects(
   signal?: AbortSignal,
 ): Promise<RegisteredProject[]> {

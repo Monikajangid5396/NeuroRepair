@@ -498,6 +498,12 @@ def main():
         help="Import a trusted local Python project for analysis.",
     )
 
+    parser.add_argument(
+        "--persist-projects",
+        action="store_true",
+        help="Keep imported projects in private local storage.",
+    )
+
     args = parser.parse_args()
 
     if args.repository is not None:
@@ -573,6 +579,9 @@ def main():
             "PORT":
                 "3000",
 
+            "NEUROREPAIR_PERSIST_PROJECTS":
+                "1" if args.persist_projects else "0",
+
         })
 
         if args.repository is not None:
@@ -599,6 +608,27 @@ def main():
             "Enabled" if args.enable_execution else "Disabled",
             flush=True,
         )
+
+        print(
+            "Project storage:",
+            "Persistent local"
+            if args.persist_projects
+            else "Temporary session-only",
+            flush=True,
+        )
+
+        if args.persist_projects:
+
+            print(
+                "Project storage directory:",
+                Path.home() / ".local/share/neurorepair/projects",
+                flush=True,
+            )
+
+            print(
+                "Imported project source is retained on disk.",
+                flush=True,
+            )
 
         try:
 

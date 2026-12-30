@@ -90,11 +90,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 461 |
-| Backend | 72 |
-| Frontend | 62 |
+| AI engine | 482 |
+| Backend | 75 |
+| Frontend | 67 |
 | Repository import | 7 |
-| Total | 602 |
+| Total | 631 |
 
 TypeScript and production build passed.
 
@@ -155,7 +155,7 @@ external dependencies and general-purpose source execution.
 
 ### Security and Limitations
 
-- Imported projects remain temporary and isolated.
+- Imported projects remain isolated. Storage is temporary by default, with optional private local persistence.
 - Source filenames are filtered for known sensitive names.
 - Filename filtering does not guarantee secret-free source.
 - No automatic cloud transfer or patch application.
@@ -264,3 +264,46 @@ This phase delivers the **frontend only** via an isolated mock adapter (`src/moc
 NeuroRepair supports local-first AI processing, optional cloud AI,
 repository intelligence, constrained patch generation and
 execution-verified repair.
+
+## Persistent Local Project Storage
+
+NeuroRepair supports two project storage modes:
+
+| Storage mode | Behaviour |
+|---|---|
+| Temporary (default) | Registered projects are removed when the registry closes |
+| Persistent (opt-in) | Imported projects are restored after server restart |
+
+Enable persistent project storage:
+
+    python scripts/run_local_demo.py --persist-projects
+
+Persistent source records are stored under:
+
+    ~/.local/share/neurorepair/projects/
+
+Implemented safeguards:
+
+- Stable repository identifiers across restarts.
+- Exact source-byte preservation and SHA-256 integrity checks.
+- Private directory and file permissions.
+- Bounded project and source storage.
+- Exclusive registry writer locking.
+- Atomic record replacement.
+- Validation of stored records before restoration.
+- No automatic fallback when persistent storage fails.
+- Authenticated local storage-status API.
+- Frontend storage mode indicator.
+- Additional confirmation before persistent chat attachment import.
+- Imported source execution remains disabled.
+
+Live server restart, project restoration, source integrity,
+restored-project analysis and local API authorization were verified.
+
+Limitations: persistent source is not encrypted and the registry
+remains limited to four projects. SHA-256 checks are not a substitute
+for authenticated storage against same-user modifications.
+Crash and sudden power-loss recovery are not fully validated.
+Project deletion, rename and proposal persistence remain pending.
+Manual browser confirmation interaction testing is not recorded
+as completed.

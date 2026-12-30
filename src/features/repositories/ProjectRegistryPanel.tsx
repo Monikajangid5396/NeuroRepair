@@ -8,6 +8,7 @@ import {
   selectProjectArchive,
   registerArchive,
   listProjects,
+  getProjectStorage,
   listProjectFiles,
 } from '../../services/projectApi';
 
@@ -16,9 +17,13 @@ import type {
   ArchiveSelection,
   RegisteredProject,
   RegisteredFile,
+  ProjectStorageMode,
 } from '../../services/projectApi';
 
 export function ProjectRegistryPanel() {
+
+  const [storageMode, setStorageMode] =
+    useState<ProjectStorageMode | null>(null);
 
   const [projects, setProjects] = useState<RegisteredProject[]>([]);
   const [selection, setSelection] = useState<FolderSelection | null>(null);
@@ -34,8 +39,14 @@ export function ProjectRegistryPanel() {
 
     const controller = new AbortController();
 
-    listProjects(controller.signal)
-      .then(setProjects)
+    Promise.all([
+      listProjects(controller.signal),
+      getProjectStorage(controller.signal),
+    ])
+      .then(([items, mode]) => {
+        setProjects(items);
+        setStorageMode(mode);
+      })
       .catch(err => {
         if (err.name !== 'AbortError') {
           setError(err.message);
@@ -52,7 +63,15 @@ export function ProjectRegistryPanel() {
     setError('');
 
     try {
-      setProjects(await listProjects());
+      setStorageMode(null);
+
+      const [items, mode] = await Promise.all([
+        listProjects(),
+        getProjectStorage(),
+      ]);
+
+      setProjects(items);
+      setStorageMode(mode);
       setSelected(null);
       setInventory([]);
     } catch (err) {
@@ -64,7 +83,11 @@ export function ProjectRegistryPanel() {
 
   async function submit() {
 
-    if ((!selection && !archiveSelection) || busy) return;
+    if (
+      (!selection && !archiveSelection) ||
+      busy ||
+      storageMode === null
+    ) return;
 
     setBusy(true);
     setError('');
@@ -130,9 +153,38 @@ export function ProjectRegistryPanel() {
       </div>
 
       <p className="text-xs text-[var(--nr-fg-muted)]">
-        Import a folder of Python source files into an isolated session snapshot.
-        These projects are analysis-only. Server restart clears the registry.
+        Import eligible Python files or ZIP projects into isolated
+        repositories. Imported projects are analysis-only.
+
+        {' '}
+
+        {storageMode === 'persistent'
+          ? 'Source is retained locally after server restart.'
+          : storageMode === 'temporary'
+            ? 'Server restart clears registered projects.'
+            : 'Checking server storage mode. Imports are unavailable until confirmed.'}
       </p>
+
+      <div className="rounded-lg border border-[var(--nr-border)] p-3 space-y-1"
+           role="status">
+
+        <p className="text-sm font-medium">
+          {storageMode === 'persistent'
+            ? 'Persistent local storage'
+            : storageMode === 'temporary'
+              ? 'Temporary session storage'
+              : 'Storage status unavailable'}
+        </p>
+
+        <p className="text-xs text-[var(--nr-fg-muted)]">
+          {storageMode === 'persistent'
+            ? 'Imported source remains on local disk. Storage is not encrypted.'
+            : storageMode === 'temporary'
+              ? 'Imported source is removed when the registry closes.'
+              : 'Refresh registered projects to check storage availability.'}
+        </p>
+
+      </div>
 
       <label className="block text-sm font-medium space-y-2">
         <span className="flex items-center gap-2">
@@ -143,7 +195,7 @@ export function ProjectRegistryPanel() {
         <input
           type="file"
           multiple
-          disabled={busy}
+          disabled={busy || storageMode === null}
           ref={element => {
             element?.setAttribute('webkitdirectory', '');
           }}
@@ -171,7 +223,7 @@ export function ProjectRegistryPanel() {
         <input
           type="file"
           accept=".zip"
-          disabled={busy}
+          disabled={busy || storageMode === null}
           className="block w-full text-sm"
           onChange={event => {
             const file = event.target.files?.[0];
@@ -217,7 +269,7 @@ export function ProjectRegistryPanel() {
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || storageMode === null}
               onClick={() => void submit()}
               className="rounded-lg bg-blue-600 px-3 py-2 text-xs text-white disabled:opacity-50"
             >
@@ -261,7 +313,7 @@ export function ProjectRegistryPanel() {
           <div className="flex gap-2">
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || storageMode === null}
               onClick={() => void submit()}
               className="rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-50"
             >
@@ -289,7 +341,7 @@ export function ProjectRegistryPanel() {
       <div className="space-y-2">
         {projects.length === 0 && (
           <p className="text-sm text-[var(--nr-fg-muted)]">
-            No registered projects in this session.
+            No registered projects.
           </p>
         )}
 

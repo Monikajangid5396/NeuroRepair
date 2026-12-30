@@ -174,6 +174,18 @@ async def list_projects(request: Request):
     )
 
 
+@router.get("/storage")
+async def project_storage_status(request: Request):
+
+    token = authorize_proxy(request)
+
+    return await forward_project_request(
+        "GET",
+        "/api/projects/storage",
+        token,
+    )
+
+
 @router.get("/{repository_id}/files")
 async def list_files(
     repository_id: str,

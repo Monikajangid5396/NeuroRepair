@@ -228,6 +228,21 @@ def build_project_router(registry: ProjectRegistry):
             for project in registry.list_projects()
         ]
 
+    @router.get("/storage")
+    def storage_status(
+        request: Request,
+        response: Response,
+    ):
+
+        require_token(request)
+
+        response.headers["Cache-Control"] = "no-store"
+
+        return {
+            "storage_mode": registry.storage_mode,
+            "execution_enabled": False,
+        }
+
     @router.get("/{repository_id}/files")
     def list_files(
         repository_id: str,

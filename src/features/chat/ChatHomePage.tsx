@@ -1,3 +1,4 @@
+import { getProjectStorage } from '../../services/projectApi';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -485,6 +486,20 @@ export function ChatHomePage() {
     setSourceImportBusy(true);
 
     try {
+
+      const storageMode = await getProjectStorage();
+
+      if (
+        storageMode === 'persistent' &&
+        !window.confirm(
+          'Persistent project storage is enabled. ' +
+          'Imported Python source will remain on local disk ' +
+          'after server restart and is not encrypted. ' +
+          'Continue importing these files?'
+        )
+      ) {
+        return;
+      }
 
       const project = archiveSelection
         ? await registerArchive(archiveSelection)
