@@ -7,7 +7,9 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends
 
 from conversation_api import require_lab_token
-from repository_api import api_error
+from repository_api import api_error, resolve_registered_root
+
+from ai_engine.repository.project_registry import ProjectRegistry
 
 from ai_engine.exceptions import ProviderError
 from ai_engine.providers.base import BaseModelProvider
@@ -35,6 +37,7 @@ class BugLocalizationRequest(BugReport):
 
 def build_bug_localization_router(
     provider: BaseModelProvider,
+    registry: ProjectRegistry | None = None,
 ) -> APIRouter:
 
     router = APIRouter(
@@ -71,6 +74,31 @@ def build_bug_localization_router(
                 "REPOSITORY_UNAVAILABLE",
                 "Repository is unavailable."
             )
+
+        return localize_root(root, request)
+
+    @router.post("/projects/{repository_id}/localize")
+    def localize_registered_project(
+        repository_id: str,
+        request: BugLocalizationRequest,
+    ):
+
+        root = resolve_registered_root(
+            registry,
+            repository_id,
+        )
+
+        return localize_root(
+            root,
+            request.model_copy(
+                update={"use_history": False}
+            ),
+        )
+
+    def localize_root(
+        root: Path,
+        request: BugLocalizationRequest,
+    ):
 
         if not lock.acquire(blocking=False):
 

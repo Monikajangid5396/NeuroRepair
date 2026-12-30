@@ -7,7 +7,9 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends
 
 from conversation_api import require_lab_token
-from repository_api import api_error
+from repository_api import api_error, resolve_registered_root
+
+from ai_engine.repository.project_registry import ProjectRegistry
 
 from ai_engine.providers.base import BaseModelProvider
 from ai_engine.exceptions import ProviderError
@@ -27,6 +29,7 @@ from ai_engine.patch_generation.service import (
 
 def build_patch_router(
     provider: BaseModelProvider,
+    registry: ProjectRegistry | None = None,
 ) -> APIRouter:
 
     router = APIRouter(
@@ -62,6 +65,26 @@ def build_patch_router(
                 "REPOSITORY_UNAVAILABLE",
                 "Repository is unavailable."
             )
+
+        return propose_root(root, report)
+
+    @router.post("/projects/{repository_id}/propose-patch")
+    def propose_registered_patch(
+        repository_id: str,
+        report: BugReport,
+    ):
+
+        root = resolve_registered_root(
+            registry,
+            repository_id,
+        )
+
+        return propose_root(root, report)
+
+    def propose_root(
+        root: Path,
+        report: BugReport,
+    ):
 
         if not lock.acquire(blocking=False):
 

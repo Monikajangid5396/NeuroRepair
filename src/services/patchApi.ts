@@ -1,3 +1,5 @@
+import { projectRepairEndpoint } from './projectRepairEndpoint';
+
 export interface PatchRequest {
   title: string;
   description: string;
@@ -21,15 +23,20 @@ export interface PatchResult {
 
 export async function generatePatch(
   report: PatchRequest,
+  repositoryId?: string,
 ): Promise<PatchResult> {
 
+  const { url, headers } = projectRepairEndpoint(
+    'propose-patch',
+    repositoryId,
+  );
+
   const response = await fetch(
-    '/neurorepair-local-api/api/repository/propose-patch',
+    url,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
+      cache: 'no-store',
       body: JSON.stringify(report),
     },
   );

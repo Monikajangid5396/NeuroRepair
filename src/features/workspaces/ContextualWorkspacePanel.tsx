@@ -43,10 +43,14 @@ export function ContextualWorkspacePanel({
   kind,
   onClose,
   initialPrompt = '',
+  repositoryId,
+  repositoryName,
 }: {
   kind: Exclude<WorkspacePanelKind, 'none'>;
   onClose: () => void;
   initialPrompt?: string;
+  repositoryId?: string;
+  repositoryName?: string;
 }) {
   const locale = useUiStore((s) => s.locale);
   const meta: Record<Exclude<WorkspacePanelKind, 'none'>, { label: string; icon: React.ElementType }> = {
@@ -90,11 +94,15 @@ export function ContextualWorkspacePanel({
         {kind === 'zip-repair' && (
           <>
             <p className="text-xs text-[var(--nr-fg-muted)]">
-              Uses the trusted server-configured Python repository.
-              ZIP import is not connected.
+              {repositoryId
+                ? `Selected imported project: ${repositoryName || repositoryId}. Static repair only.`
+                : 'Uses the trusted server-configured Python repository.'}
             </p>
             <ConfiguredBugLocalization
+              key={repositoryId ?? 'configured'}
               initialPrompt={initialPrompt}
+              repositoryId={repositoryId}
+              repositoryName={repositoryName}
             />
           </>
         )}

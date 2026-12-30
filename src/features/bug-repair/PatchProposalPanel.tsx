@@ -18,11 +18,13 @@ import type {
 
 interface Props {
   report: PatchRequest;
+  repositoryId?: string;
 }
 
 
 export function PatchProposalPanel({
   report,
+  repositoryId,
 }: Props) {
 
   const [loading, setLoading] = useState(false);
@@ -45,7 +47,7 @@ export function PatchProposalPanel({
 
     try {
 
-      const response = await generatePatch(report);
+      const response = await generatePatch(report, repositoryId);
 
       setResult(response);
 

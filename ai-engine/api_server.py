@@ -151,11 +151,11 @@ app.include_router(
 )
 
 app.include_router(
-    build_bug_localization_router(provider)
+    build_bug_localization_router(provider, project_registry)
 )
 
 app.include_router(
-    build_patch_router(provider)
+    build_patch_router(provider, project_registry)
 )
 
 app.include_router(build_repair_router(provider))

@@ -1,3 +1,5 @@
+import { projectRepairEndpoint } from './projectRepairEndpoint';
+
 export interface LocalizationRequest {
   title: string;
   description: string;
@@ -31,15 +33,20 @@ export interface LocalizationResult {
 
 export async function localizeBug(
   report: LocalizationRequest,
+  repositoryId?: string,
 ): Promise<LocalizationResult> {
 
+  const { url, headers } = projectRepairEndpoint(
+    'localize',
+    repositoryId,
+  );
+
   const response = await fetch(
-    '/neurorepair-local-api/api/repository/localize',
+    url,
     {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
+      cache: 'no-store',
       body: JSON.stringify(report),
     },
   );

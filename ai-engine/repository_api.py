@@ -81,6 +81,33 @@ def api_error(
     )
 
 
+def resolve_registered_root(
+    registry: ProjectRegistry | None,
+    repository_id: str,
+) -> Path:
+
+    if registry is None:
+        raise api_error(
+            503,
+            "PROJECT_REGISTRY_UNAVAILABLE",
+            "Project registry unavailable."
+        )
+
+    if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+        raise api_error(
+            404, "PROJECT_NOT_FOUND", "Repository not found."
+        )
+
+    try:
+        return registry.root_for_analysis(repository_id)
+    except ProjectNotFoundError:
+        raise api_error(
+            404,
+            "PROJECT_NOT_FOUND",
+            "Repository not found. Import the project again."
+        ) from None
+
+
 def build_repository_router(
     provider: BaseModelProvider,
     registry: ProjectRegistry | None = None,

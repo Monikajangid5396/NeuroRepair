@@ -17,8 +17,12 @@ import type {
 
 export function ConfiguredBugLocalization({
   initialPrompt = '',
+  repositoryId,
+  repositoryName,
 }: {
   initialPrompt?: string;
+  repositoryId?: string;
+  repositoryName?: string;
 } = {}) {
 
   const [title, setTitle] = useState(
@@ -63,7 +67,7 @@ export function ConfiguredBugLocalization({
         description: description.trim(),
         traceback: traceback.trim() || undefined,
         explain,
-      });
+      }, repositoryId);
 
       setSubmittedReport({
         title: title.trim(),
@@ -107,8 +111,10 @@ export function ConfiguredBugLocalization({
           </h2>
 
           <p className="text-sm text-[var(--nr-fg-muted)]">
-            Analyze the server-configured Python repository.
-            No source files are modified.
+            {repositoryId
+              ? `Analyze imported project: ${repositoryName || repositoryId}.`
+              : 'Analyze the server-configured Python repository.'}
+            {' '}No source files are modified.
           </p>
         </div>
 
@@ -333,8 +339,18 @@ export function ConfiguredBugLocalization({
 
           {submittedReport && result.functions.length > 0 && (
             <>
-              <PatchProposalPanel report={submittedReport} />
-              <VerifiedRepairPanel report={submittedReport} />
+              <PatchProposalPanel
+                report={submittedReport}
+                repositoryId={repositoryId}
+              />
+              {repositoryId === undefined ? (
+                <VerifiedRepairPanel report={submittedReport} />
+              ) : (
+                <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-600">
+                  Imported projects support static repair proposals only.
+                  Execution verification is disabled.
+                </div>
+              )}
             </>
           )}
 

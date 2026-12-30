@@ -213,3 +213,19 @@ These results apply to the tested fixture, not arbitrary repositories.
 - Browser ZIP import and static inventory analysis verified.
 - Targeted pricing analysis returned insufficient evidence.
 - Imported repositories remain analysis-only.
+
+
+## Imported Project Repair Validation
+
+- Total automated tests: 551 passed.
+- AI engine: 422.
+- Backend: 70.
+- Frontend: 52.
+- Repository import: 7.
+- TypeScript and production build passed.
+- Registered source fingerprints match original ZIP bytes.
+- Unknown project and unauthorized action rejection passed.
+- Real Qwen localized src/pricing.py:discount.
+- Correct percentage-discount patch proposed.
+- Static syntax validation passed.
+- Imported project execution verification remains pending.

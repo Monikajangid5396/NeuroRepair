@@ -208,6 +208,8 @@ export function ChatHomePage() {
     kind: 'repository' | 'zip-repair';
     prompt: string;
     id: string;
+    repositoryId?: string;
+    repositoryName?: string;
   } | null>(null);
 
   const activeWorkspaceSeed =
@@ -235,11 +237,24 @@ export function ChatHomePage() {
       return;
     }
 
+    const selectedProject =
+      chatMode === 'repository' && repositoryId
+        ? registeredProjects.find(
+            project => project.repository_id === repositoryId
+          )
+        : undefined;
+
     if (chatMode === 'repository' && repositoryId) {
-      toast.error(
-        'Imported projects currently support Repository Chat only.'
-      );
-      return;
+
+      if (!selectedProject) {
+        toast.error('Selected project is unavailable. Import it again.');
+        return;
+      }
+
+      if (kind === 'repository') {
+        toast.error('Ask repository analysis questions directly in chat.');
+        return;
+      }
     }
 
     if (attachments.length > 0) {
@@ -250,7 +265,11 @@ export function ChatHomePage() {
     }
 
     const latestUser = [...messages].reverse()
-      .find((message) => message.role === 'user');
+      .find((message) =>
+        message.role === 'user' &&
+        (!selectedProject ||
+          message.repositoryId === selectedProject.repository_id)
+      );
 
     const prompt = draft.trim() ||
       (latestUser && !latestUser.attachments?.length
@@ -271,6 +290,8 @@ export function ChatHomePage() {
       kind,
       prompt,
       id: crypto.randomUUID(),
+      repositoryId: selectedProject?.repository_id,
+      repositoryName: selectedProject?.name,
     });
 
     setWorkspacePanel(kind);
@@ -1027,6 +1048,7 @@ try {
           disabled={isStreaming}
           onChange={(event) => {
             const value = event.target.value;
+            setWorkspacePanel('none');
             setChatMode(value === 'repository' ? 'repository' : 'general');
             setProvider(value === 'cloud' ? 'cloud' : 'local');
           }}
@@ -1099,7 +1121,7 @@ try {
 
           {repositoryId && (
             <p className="text-xs text-[var(--nr-fg-muted)]">
-              Imported project: local analysis only.
+              Imported project: local analysis and static repair proposals.
               No automatic fallback or source execution.
             </p>
           )}
@@ -1127,7 +1149,7 @@ try {
 
         <button
           type="button"
-          disabled={isStreaming || (chatMode === 'repository' && Boolean(repositoryId))}
+          disabled={isStreaming}
           onClick={() => openConfiguredWorkspace('zip-repair')}
           className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs disabled:opacity-50"
         >
@@ -1135,8 +1157,9 @@ try {
         </button>
 
         <p className="w-full text-[11px] text-[var(--nr-fg-muted)]">
-          Opens the configured local repository using your draft
-          or latest text message. Review before submitting.
+          {chatMode === 'repository' && repositoryId
+            ? 'Repair uses the selected imported project and your draft. Review before submitting.'
+            : 'Opens the configured repository using your draft or latest text message. Review before submitting.'}
         </p>
       </div>
 
@@ -1818,11 +1841,24 @@ try {
 
       {/* Optional Contextual Right-Side Panel (hidden unless needed!) */}
       {workspacePanel !== 'none' &&
-       !(chatMode === 'repository' && repositoryId) && (
+       (
+         (
+           !(chatMode === 'repository' && repositoryId) &&
+           !activeWorkspaceSeed?.repositoryId
+         ) ||
+         (
+           workspacePanel === 'zip-repair' &&
+           chatMode === 'repository' &&
+           Boolean(repositoryId) &&
+           activeWorkspaceSeed?.repositoryId === repositoryId
+         )
+       ) && (
         <ContextualWorkspacePanel
           key={`${workspaceScope}:${workspacePanel}:${activeWorkspaceSeed?.id ?? 'blank'}`}
           kind={workspacePanel}
           initialPrompt={activeWorkspaceSeed?.prompt ?? ''}
+          repositoryId={activeWorkspaceSeed?.repositoryId}
+          repositoryName={activeWorkspaceSeed?.repositoryName}
           onClose={() => setWorkspacePanel('none')}
         />
       )}

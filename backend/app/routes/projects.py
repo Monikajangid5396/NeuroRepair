@@ -45,11 +45,15 @@ async def forward_project_request(
     transport=None,
 ):
 
+    analysis_request = endpoint.endswith(
+        ("/analyze", "/localize", "/propose-patch")
+    )
+
     try:
 
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(
-                150.0 if endpoint.endswith("/analyze") else 30.0,
+                150.0 if analysis_request else 30.0,
                 connect=5.0,
             ),
             trust_env=False,
@@ -83,9 +87,10 @@ async def forward_project_request(
         401: "Project engine authorization failed.",
         404: "Repository not found. Import the project again.",
         409: "Another analysis is running."
-        if endpoint.endswith("/analyze")
+        if analysis_request
         else "Project registry is full.",
-        413: "Project exceeds upload limits.",
+        413: "Project exceeds request limits.",
+        504: "Project analysis timed out.",
         415: "JSON upload required.",
         422: "Invalid project files or metadata.",
         503: "Project engine unavailable.",
@@ -219,4 +224,70 @@ async def analyze_project(
         f"/api/repository/projects/{repository_id}/analyze",
         token,
         bytes(body),
+    )
+
+
+
+MAX_REPAIR_REPORT_BODY = 300 * 1024
+
+
+async def forward_project_repair(
+    repository_id: str,
+    request: Request,
+    action: str,
+):
+
+    token = authorize_proxy(request)
+
+    if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+        raise HTTPException(404, "Repository not found.")
+
+    if action not in {"localize", "propose-patch"}:
+        raise HTTPException(404, "Unsupported project action.")
+
+    content_type = request.headers.get(
+        "content-type", ""
+    ).split(";")[0].strip().lower()
+
+    if content_type != "application/json":
+        raise HTTPException(415, "JSON request required.")
+
+    body = bytearray()
+
+    async for chunk in request.stream():
+
+        if len(body) + len(chunk) > MAX_REPAIR_REPORT_BODY:
+            raise HTTPException(413, "Bug report is too large.")
+
+        body.extend(chunk)
+
+    return await forward_project_request(
+        "POST",
+        f"/api/repository/projects/{repository_id}/{action}",
+        token,
+        bytes(body),
+    )
+
+
+@router.post("/{repository_id}/localize")
+async def localize_project(
+    repository_id: str,
+    request: Request,
+):
+    return await forward_project_repair(
+        repository_id,
+        request,
+        "localize",
+    )
+
+
+@router.post("/{repository_id}/propose-patch")
+async def propose_project_patch(
+    repository_id: str,
+    request: Request,
+):
+    return await forward_project_repair(
+        repository_id,
+        request,
+        "propose-patch",
     )

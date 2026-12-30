@@ -147,3 +147,13 @@ Limits:
 - Filename filtering does not guarantee removal of all secrets.
 - Imported projects are temporary and analysis-only.
 - No automatic cloud transfer or source execution.
+
+
+## Imported Project Repair
+
+Import a Python file, folder or ZIP. Select the imported
+project in Chat, open Repair bug, locate the defect and
+generate a static patch proposal.
+
+Imported projects cannot execute source or automatically
+apply patches. Trusted demo execution remains separate.

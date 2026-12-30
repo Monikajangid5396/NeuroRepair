@@ -1,5 +1,128 @@
 # NeuroRepair — Universal AI Assistant & Engineering Platform (Frontend)
 
+
+<!-- NEUROREPAIR_CURRENT_STATUS_START -->
+
+## Current Implementation Status
+
+NeuroRepair is a research-oriented AI software maintenance
+platform combining neuro-symbolic context pruning,
+evidence-grounded bug localization, constrained patch
+generation and execution-verified repair.
+
+### Features
+
+- Local Qwen assistant with conversation memory.
+- Optional consent-based Groq integration.
+- Python AST, symbol and dependency analysis.
+- Evidence-grounded repository chat.
+- Symbolic arithmetic defect analysis.
+- Isolated multi-project registry.
+- Python file, folder and ZIP archive imports.
+- Imported project bug localization.
+- Imported project minimal patch generation.
+- Trusted demo Docker execution verification.
+- Human review and verified patch export.
+
+### Architecture
+
+React frontend -> Node.js proxy -> FastAPI backend ->
+Python AI engine -> Repository indexing -> Context pruning ->
+Bug localization -> Qwen inference -> Patch validation ->
+Human review.
+
+### Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React, TypeScript, Vite, Tailwind CSS |
+| Local proxy | Node.js, Express |
+| Backend | Python, FastAPI |
+| Repository intelligence | Python AST, SQLite indexing |
+| Local AI | Ollama, Qwen 2.5 7B Instruct |
+| Optional cloud AI | Groq |
+| Trusted execution verification | Docker, Python tests |
+| Version control | Git, GitHub |
+
+### Project Structure
+
+- ai-engine/ : Repository intelligence and AI repair engine.
+- backend/ : FastAPI services.
+- src/ : React frontend.
+- scripts/ : Startup and repository import utilities.
+- docs/ : Installation and validation documentation.
+- server.ts : Local frontend and API proxy.
+
+### Installation
+
+Requirements: Python 3.12, Node.js 24, Git and Ollama.
+Docker is required for trusted execution verification.
+
+    git clone https://github.com/Monikajangid5396/NeuroRepair.git
+    cd NeuroRepair
+    git switch feature/team-integration
+    python3.12 -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -r backend/requirements.txt -r ai-engine/requirements.txt
+    npm ci
+    ollama pull qwen2.5:7b-instruct-q4_K_M
+
+Ensure Ollama is running, then start the application:
+
+    export NEUROREPAIR_ENABLE_CLOUD=0
+    python scripts/run_local_demo.py
+
+Frontend: http://localhost:3000
+
+See [Local Setup](docs/LOCAL_SETUP.md).
+
+### Imported Project Repair
+
+1. Import Python files, a folder or ZIP archive.
+2. Select the registered project.
+3. Describe the bug and expected behavior.
+4. Open Repair bug and select Locate bug.
+5. Review ranked functions and cited evidence.
+6. Generate and review the proposed patch.
+
+### Test Results
+
+| Component | Passed |
+|---|---:|
+| AI engine | 422 |
+| Backend | 70 |
+| Frontend | 52 |
+| Repository import | 7 |
+| Total | 551 |
+
+TypeScript and production build passed.
+
+Live Qwen testing successfully localized and proposed
+a correct percentage-discount patch for an imported project.
+
+See [Validation](docs/VALIDATION.md).
+
+### Security and Limitations
+
+- Imported projects remain temporary and isolated.
+- Source filenames are filtered for known sensitive names.
+- Filename filtering does not guarantee secret-free source.
+- No automatic cloud transfer or patch application.
+- Imported project execution verification is pending.
+- Trusted demo execution is available separately.
+- Some frontend features remain previews.
+- Research benchmark evaluations are pending.
+- Not a production-ready multi-user deployment.
+
+### Branches
+
+- main: Stable checkpoint.
+- feature/team-integration: Latest development implementation.
+
+<!-- NEUROREPAIR_CURRENT_STATUS_END -->
+
+
+
 NeuroRepair is a privacy-first, automatically multilingual (25+ world & Indian languages with RTL support) AI assistant frontend with 3-level progressive disclosure for general chat, media/live-photo/voice input, document intelligence, ZIP project repair, repository exploration, app building, AI/ML development, and research.
 
 **Guiding Principle:** *Maximum intelligence. Minimum user complexity.*
