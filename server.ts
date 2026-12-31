@@ -169,9 +169,15 @@ async function startServer() {
 
     const controller = new AbortController();
 
+    const timeoutMs =
+      /^\/api\/projects\/[0-9a-f]{32}\/adaptive-repair$/
+        .test(endpoint)
+        ? 330000
+        : 180000;
+
     const timer = setTimeout(
       () => controller.abort(),
-      180000
+      timeoutMs
     );
 
     res.on('close', () => {
@@ -420,7 +426,12 @@ async function startServer() {
     }
   );
 
-  for (const action of ['localize', 'propose-patch', 'verify-behavior'] as const) {
+  for (const action of [
+    'localize',
+    'propose-patch',
+    'verify-behavior',
+    'adaptive-repair',
+  ] as const) {
 
     app.post(
       `/neurorepair-local-api/api/projects/:repositoryId/${action}`,

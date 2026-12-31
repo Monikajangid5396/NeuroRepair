@@ -48,7 +48,7 @@ function numericValue(text: string): number {
   return number;
 }
 
-function validateCases(cases: NumericCase[]) {
+export function validateCases(cases: NumericCase[]) {
 
   if (cases.length < 2 || cases.length > 32) {
     throw new Error('Provide 2–32 test cases.');

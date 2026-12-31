@@ -440,3 +440,64 @@ interpreted as successful semantic reasoning.
 Results are limited to the synthetic demonstration cases.
 General accuracy, performance, model comparisons and
 ablation studies remain future evaluation work.
+
+## Adaptive Neuro-Symbolic Repair Checkpoint
+
+### Regression results
+
+| Suite | Passed |
+|---|---:|
+| AI engine | 676 |
+| Backend | 94 |
+| Frontend | 148 |
+| Repository import | 7 |
+| Total | 925 |
+
+TypeScript verification and the production build passed.
+
+### Dedicated validation
+
+- Requirement extraction and human review binding.
+- Independently reproduced behavioral failure feedback.
+- Strict JSON response validation.
+- Bounded neural refinement.
+- Duplicate candidate rejection.
+- Symbolic output-bound synthesis.
+- Ambiguous requirement abstention.
+- Combined neural and symbolic request budgets.
+- Candidate origin tracking.
+- Project and proposal identity preservation.
+
+### Controlled live validation
+
+The initial numeric discount candidate passed two of four
+reviewed requirements. Local Qwen repeated that candidate.
+
+The symbolic fallback constructed a different candidate
+that passed all four requirements.
+
+Two distinct candidates were checked, with one neural
+request and one symbolic synthesis request.
+
+The original source fingerprint, target identity and
+request budgets were independently preserved.
+
+A separate symbolic feasibility experiment passed seven
+held-out examples under the stated discount-clamping
+policy.
+
+### Browser acceptance
+
+The registered synthetic project reproduced the baseline
+defect. The browser displayed a failed initial candidate,
+successful symbolic fallback, four passing behavioral cases,
+and separate neural and symbolic request counts.
+
+The original source fingerprint remained unchanged.
+
+These are restricted AST-based behavioral results.
+They do not establish general repair correctness,
+Docker execution verification, automatic patch application,
+or authorization to apply a patch.
+
+Earlier validation sections retain historical results.

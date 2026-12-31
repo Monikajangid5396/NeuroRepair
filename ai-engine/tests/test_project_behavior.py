@@ -148,6 +148,190 @@ class ProjectBehaviorTests(unittest.TestCase):
             },
         )
 
+    def review_proposal(self, description, project=None):
+
+        response = self.client.post(
+            self.endpoint(
+                project or self.first,
+                "propose-patch",
+            ),
+            headers=self.headers,
+            json={
+                "title": REPORT["title"],
+                "description": description,
+            },
+        )
+
+        self.assertEqual(
+            response.status_code, 200, response.text
+        )
+
+        result = response.json()
+
+        self.assertEqual(
+            result["status"], "proposed"
+        )
+
+        return result
+
+    def test_requirements_bound_to_exact_proposal(self):
+
+        result = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(200,20) should return 160\n"
+            "discount(500,10) should return 450"
+        )
+
+        review = result["requirement_review"]
+
+        self.assertEqual(
+            review["repository_id"],
+            self.first.repository_id,
+        )
+
+        self.assertEqual(
+            review["proposal_id"],
+            result["proposal_id"],
+        )
+
+        self.assertEqual(
+            review["source_sha256"],
+            result["source_sha256"],
+        )
+
+        self.assertEqual(
+            review["relative_path"],
+            "pricing.py",
+        )
+
+        self.assertEqual(
+            review["target_function"],
+            "discount",
+        )
+
+        self.assertEqual(
+            len(review["cases"]), 2
+        )
+
+        self.assertEqual(
+            review["cases"][0]["expected"], 160
+        )
+
+        self.assertEqual(
+            review["status"], "review_required"
+        )
+
+        self.assertTrue(review["requires_human_review"])
+        self.assertFalse(result["execution_verified"])
+
+    def test_requirements_not_derived_from_patch(self):
+
+        result = self.review_proposal(
+            "Fix discount in pricing.py."
+        )
+
+        review = result["requirement_review"]
+
+        self.assertEqual(
+            review["status"],
+            "no_explicit_requirements",
+        )
+
+        self.assertEqual(review["cases"], [])
+
+    def test_conflicting_requirements_not_returned_as_cases(self):
+
+        result = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(200,20) should return 160\n"
+            "discount(200,20) should return 180"
+        )
+
+        review = result["requirement_review"]
+
+        self.assertEqual(
+            review["status"],
+            "conflicting_requirements",
+        )
+
+        self.assertEqual(review["cases"], [])
+
+    def test_wrong_arity_removed_from_review(self):
+
+        result = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(200) should return 160\n"
+            "discount(500,10) should return 450"
+        )
+
+        review = result["requirement_review"]
+
+        self.assertEqual(len(review["cases"]), 1)
+
+        self.assertEqual(
+            review["cases"][0]["args"],
+            [500, 10],
+        )
+
+        self.assertIn(
+            "argument_count_mismatch",
+            [
+                issue["reason"]
+                for issue in review["issues"]
+            ],
+        )
+
+    def test_new_proposal_has_new_review_identity(self):
+
+        first = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(200,20) should return 160"
+        )
+
+        second = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(500,10) should return 450"
+        )
+
+        self.assertNotEqual(
+            first["proposal_id"],
+            second["proposal_id"],
+        )
+
+        self.assertEqual(
+            second["requirement_review"]["proposal_id"],
+            second["proposal_id"],
+        )
+
+        self.assertEqual(
+            second["requirement_review"]["cases"][0]["args"],
+            [500, 10],
+        )
+
+    def test_review_isolation_between_projects(self):
+
+        first = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(200,20) should return 160",
+            self.first,
+        )
+
+        second = self.review_proposal(
+            "Fix discount in pricing.py.\n"
+            "discount(500,10) should return 450",
+            self.second,
+        )
+
+        self.assertNotEqual(
+            first["requirement_review"]["repository_id"],
+            second["requirement_review"]["repository_id"],
+        )
+
+        self.assertNotEqual(
+            first["requirement_review"]["source_sha256"],
+            second["requirement_review"]["source_sha256"],
+        )
+
     def test_exact_project_behavior_verified(self):
 
         proposal = self.propose()

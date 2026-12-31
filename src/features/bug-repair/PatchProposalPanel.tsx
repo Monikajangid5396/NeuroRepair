@@ -265,6 +265,7 @@ export function PatchProposalPanel({
                   proposalId={result.proposal_id}
                   sourceSha256={result.source_sha256}
                   relativePath={result.relative_path}
+                  requirementReview={result.requirement_review}
                 />
 
               )}

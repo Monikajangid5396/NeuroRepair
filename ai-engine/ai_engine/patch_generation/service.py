@@ -8,6 +8,11 @@ from ai_engine.patch_generation.target_selection import (
 )
 
 from ai_engine.providers.base import BaseModelProvider
+
+from ai_engine.sandbox.requirement_cases import (
+    RequirementExtraction,
+    extract_target_requirements,
+)
 from ai_engine.conversation.context_manager import ContextManager
 from ai_engine.conversation.prompt_builder import PromptBuilder
 
@@ -92,6 +97,13 @@ class PatchProposal:
     syntax_valid: bool = False
 
     execution_verified: bool = False
+
+    target_function: str | None = None
+
+    requirement_extraction: RequirementExtraction | None = field(
+        default=None,
+        repr=False,
+    )
 
 
 class PatchGenerationService:
@@ -350,5 +362,19 @@ class PatchGenerationService:
             replacement=patch.replacement,
             diff=patch.diff,
             changed_lines=patch.changed_lines,
-            syntax_valid=True
+            syntax_valid=True,
+            target_function=(
+                target.name
+                if target.qualified_name == target.name
+                else None
+            ),
+            requirement_extraction=(
+                extract_target_requirements(
+                    report.description,
+                    source,
+                    target.name,
+                )
+                if target.qualified_name == target.name
+                else None
+            ),
         )

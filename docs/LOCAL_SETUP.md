@@ -266,3 +266,25 @@ interpretation and do not require model inference.
 General repository analysis still uses the configured
 local model when applicable. Imported source execution
 remains disabled.
+
+## Adaptive Neuro-Symbolic Repair Workflow
+
+1. Start the local demo with Ollama available.
+2. Import and select a Python project.
+3. Submit a bug report with explicit numeric requirements.
+4. Localize the defect and generate a patch proposal.
+5. Review extracted requirements before importing them.
+6. Run behavioral verification.
+7. If behavioral verification fails, review the fixed
+   test cases and authorize adaptive repair.
+8. Inspect neural or symbolic candidate history and results.
+
+Hybrid repair permits one neural refinement request and
+one symbolic synthesis request after the initial candidate.
+
+An adaptive run is consumed when started. Generate a fresh
+proposal for another run.
+
+Imported project execution remains disabled. Successful
+behavioral checks do not automatically approve or apply
+a patch.

@@ -1,5 +1,5 @@
 export function projectRepairEndpoint(
-  action: 'localize' | 'propose-patch' | 'verify-behavior',
+  action: 'localize' | 'propose-patch' | 'verify-behavior' | 'adaptive-repair',
   repositoryId?: string,
 ) {
 
@@ -9,7 +9,10 @@ export function projectRepairEndpoint(
 
   if (repositoryId === undefined) {
 
-    if (action === 'verify-behavior') {
+    if (
+      action === 'verify-behavior' ||
+      action === 'adaptive-repair'
+    ) {
       throw new Error('Registered project required.');
     }
 

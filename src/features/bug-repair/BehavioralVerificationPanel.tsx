@@ -1,3 +1,4 @@
+import { AdaptiveRepairPanel } from './AdaptiveRepairPanel';
 import { useEffect, useRef, useState } from 'react';
 import { FlaskConical, Loader2, Plus, Trash2 } from 'lucide-react';
 
@@ -12,11 +13,20 @@ import type {
   NumericCase,
 } from '../../services/behavioralApi';
 
+import {
+  reviewedCaseInputs,
+} from '../../services/requirementReview';
+
+import type {
+  RequirementReview,
+} from '../../services/requirementReview';
+
 interface Props {
   repositoryId: string;
   proposalId: string;
   sourceSha256: string;
   relativePath: string;
+  requirementReview?: RequirementReview;
 }
 
 export function BehavioralVerificationPanel({
@@ -24,6 +34,7 @@ export function BehavioralVerificationPanel({
   proposalId,
   sourceSha256,
   relativePath,
+  requirementReview,
 }: Props) {
 
   const [rows, setRows] = useState<CaseInput[]>([
@@ -37,14 +48,46 @@ export function BehavioralVerificationPanel({
   const [submittedCases, setSubmittedCases] =
     useState<NumericCase[]>([]);
 
+  const [reviewConfirmed, setReviewConfirmed] = useState(false);
+
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+
+  const [adaptiveUsed, setAdaptiveUsed] =
+    useState(false);
 
   const request = useRef<AbortController | null>(null);
 
   useEffect(() => {
     return () => request.current?.abort();
   }, []);
+
+  function importReviewedCases() {
+
+    if (!requirementReview || request.current) return;
+
+    try {
+
+      const inputs = reviewedCaseInputs(
+        requirementReview,
+        reviewConfirmed,
+      );
+
+      setRows(inputs);
+      setReviewConfirmed(false);
+      setResult(null);
+      setSubmittedCases([]);
+      setError('');
+
+    } catch (err) {
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to import reviewed requirements.',
+      );
+    }
+  }
 
   function changeRow(
     index: number,
@@ -62,7 +105,7 @@ export function BehavioralVerificationPanel({
 
   async function verify() {
 
-    if (request.current) return;
+    if (request.current || adaptiveUsed) return;
 
     setError('');
     setResult(null);
@@ -139,6 +182,116 @@ export function BehavioralVerificationPanel({
         {relativePath}
       </p>
 
+      {requirementReview && (
+
+        <section className="rounded-lg border border-[var(--nr-border)] p-3 space-y-3">
+
+          <h4 className="text-sm font-semibold">
+            Requirements from bug report
+          </h4>
+
+          <p className="text-xs text-[var(--nr-fg-muted)]">
+            Target: {requirementReview.target_function}.
+            Expected outputs come from explicitly stated requirements,
+            not the generated patch.
+          </p>
+
+          {requirementReview.status !== 'review_required' && (
+
+            <p className="text-xs text-amber-600">
+
+              {requirementReview.status === 'conflicting_requirements'
+                ? 'Conflicting expected outputs. Review the report.'
+                : requirementReview.status === 'case_limit_exceeded'
+                  ? 'Too many requirements. Narrow the report.'
+                  : 'No eligible explicit numeric requirements found.'}
+
+              {' '}Manual test entry remains available.
+
+            </p>
+          )}
+
+          {requirementReview.cases.length > 0 && (
+
+            <>
+
+              <div className="overflow-x-auto">
+
+                <table className="w-full text-xs text-left">
+
+                  <thead>
+                    <tr className="border-b border-[var(--nr-border)]">
+                      <th className="p-2">Arguments</th>
+                      <th className="p-2">Expected</th>
+                      <th className="p-2">Report line</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {requirementReview.cases.map(item => (
+
+                      <tr
+                        key={JSON.stringify(item.args)}
+                        className="border-b border-[var(--nr-border)]"
+                      >
+                        <td className="p-2">{item.args.join(', ')}</td>
+                        <td className="p-2">{item.expected}</td>
+                        <td className="p-2">{item.source_line}</td>
+                      </tr>
+
+                    ))}
+                  </tbody>
+                </table>
+
+              </div>
+
+              <label className="flex items-start gap-2 text-xs">
+
+                <input
+                  type="checkbox"
+                  checked={reviewConfirmed}
+                  disabled={adaptiveUsed || loading}
+                  onChange={event =>
+                    setReviewConfirmed(event.target.checked)
+                  }
+                />
+
+                <span>
+                  I have reviewed the expected outputs.
+                  Importing will replace the current test rows.
+                </span>
+
+              </label>
+
+              <button
+                type="button"
+                disabled={adaptiveUsed || loading || !reviewConfirmed}
+                onClick={importReviewedCases}
+                className="rounded-lg border border-[var(--nr-border)] px-3 py-2 text-xs disabled:opacity-40"
+              >
+                Use reviewed test cases
+              </button>
+
+            </>
+          )}
+
+          {requirementReview.issues.length > 0 && (
+
+            <div className="text-xs text-amber-600 space-y-1">
+              {requirementReview.issues.map((issue, index) => (
+
+                <p key={index}>
+                  Report line {issue.source_line}:{' '}
+                  {issue.reason.replaceAll('_', ' ')}
+                </p>
+
+              ))}
+            </div>
+          )}
+
+        </section>
+      )}
+
       <div className="space-y-2">
 
         {rows.map((row, index) => (
@@ -156,7 +309,7 @@ export function BehavioralVerificationPanel({
 
               <input
                 value={row.args}
-                disabled={loading}
+                disabled={adaptiveUsed || loading}
                 placeholder="200, 20"
                 onChange={event =>
                   changeRow(index, 'args', event.target.value)
@@ -172,7 +325,7 @@ export function BehavioralVerificationPanel({
 
               <input
                 value={row.expected}
-                disabled={loading}
+                disabled={adaptiveUsed || loading}
                 placeholder="160"
                 onChange={event =>
                   changeRow(index, 'expected', event.target.value)
@@ -184,7 +337,7 @@ export function BehavioralVerificationPanel({
 
             <button
               type="button"
-              disabled={loading || rows.length <= 2}
+              disabled={adaptiveUsed || loading || rows.length <= 2}
               aria-label={`Remove test case ${index + 1}`}
               className="rounded-lg border border-[var(--nr-border)] p-2.5 disabled:opacity-30"
               onClick={() => {
@@ -205,7 +358,7 @@ export function BehavioralVerificationPanel({
 
       <button
         type="button"
-        disabled={loading || rows.length >= 32}
+        disabled={adaptiveUsed || loading || rows.length >= 32}
         onClick={() => {
           setRows(previous => [
             ...previous,
@@ -222,7 +375,7 @@ export function BehavioralVerificationPanel({
 
       <button
         type="button"
-        disabled={loading}
+        disabled={adaptiveUsed || loading}
         onClick={() => void verify()}
         className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm text-white disabled:opacity-50"
       >
@@ -324,6 +477,22 @@ export function BehavioralVerificationPanel({
           )}
 
         </div>
+      )}
+
+      {result?.status === 'failed' &&
+        submittedCases.length >= 2 && (
+
+        <AdaptiveRepairPanel
+          key={proposalId}
+          repositoryId={repositoryId}
+          proposalId={proposalId}
+          sourceSha256={sourceSha256}
+          relativePath={relativePath}
+          cases={submittedCases}
+          attempted={adaptiveUsed}
+          onStart={() => setAdaptiveUsed(true)}
+        />
+
       )}
 
       <div className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-600">

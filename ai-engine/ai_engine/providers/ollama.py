@@ -19,7 +19,9 @@ class OllamaProvider(BaseModelProvider):
 
     def chat(
         self,
-        messages: list[ChatMessage]
+        messages: list[ChatMessage],
+        *,
+        response_schema: dict | None = None,
     ) -> ChatResult:
 
         url = f"{OLLAMA_BASE_URL}/api/chat"
@@ -37,6 +39,10 @@ class OllamaProvider(BaseModelProvider):
                 "temperature": TEMPERATURE,
             }
         }
+
+        if response_schema is not None:
+            payload["format"] = response_schema
+            payload["options"]["temperature"] = 0
 
         try:
 

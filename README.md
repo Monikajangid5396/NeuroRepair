@@ -22,6 +22,11 @@ generation and execution-verified repair.
 - Imported project bug localization.
 - Imported project minimal patch generation.
 - Independent numeric behavioral verification.
+- Human-reviewed requirement extraction from bug reports.
+- Failure-guided adaptive neural patch refinement.
+- Ollama JSON-schema-constrained refinement responses.
+- Restricted symbolic output-bound patch synthesis.
+- Bounded hybrid neural-symbolic repair with attempt tracking.
 - Hardened trusted demo Docker execution verification.
 - Human review and verified patch export.
 
@@ -90,11 +95,11 @@ See [Local Setup](docs/LOCAL_SETUP.md).
 
 | Component | Passed |
 |---|---:|
-| AI engine | 562 |
-| Backend | 85 |
-| Frontend | 113 |
+| AI engine | 676 |
+| Backend | 94 |
+| Frontend | 148 |
 | Repository import | 7 |
-| Total | 767 |
+| Total | 925 |
 
 TypeScript and production build passed.
 
@@ -221,6 +226,70 @@ accuracy benchmarks.
 - Imported Python source is not executed.
 - Numeric checks do not constitute execution verification,
   business-rule validation or automatic patch approval.
+
+
+### Adaptive Neuro-Symbolic Repair
+
+Imported Python projects support a bounded hybrid repair
+workflow for restricted numeric functions.
+
+1. Extract explicit expected outputs from the bug report.
+2. Require human review of independent behavioral cases.
+3. Validate and check the initial AI candidate.
+4. Generate failure feedback from actual baseline and
+   candidate results.
+5. Request structured local Qwen refinement.
+6. Use restricted symbolic fallback when eligible.
+7. Independently recheck the resulting candidate.
+8. Display patch origin, behavioral results and budgets.
+
+The hybrid controller permits at most three distinct
+checked candidates, including the initial candidate,
+one neural refinement request and one symbolic synthesis
+request.
+
+Original source identity and reviewed test cases remain
+fixed throughout repair. Duplicate candidates are rejected.
+
+#### Live hybrid validation
+
+Local Qwen 2.5 7B repeated a previously failed candidate.
+The controller rejected that duplicate and invoked the
+symbolic output-bound repair engine.
+
+| Arguments | Expected | Original | Initial AI | Symbolic |
+|---|---:|---:|---:|---:|
+| 200, 20 | 160 | 180 | 160 | 160 |
+| 500, 10 | 450 | 490 | 450 | 450 |
+| 250, 120 | 0 | 130 | -50 | 0 |
+| 800, -10 | 800 | 810 | 880 | 800 |
+
+The live controlled experiment checked two distinct
+candidates, used one neural request and one symbolic
+request, and passed all four reviewed cases.
+
+Observed neural inference time: 11.384 seconds.
+Observed symbolic synthesis time: 0.001549 seconds.
+Observed complete adaptive loop: 11.389 seconds.
+
+The separate symbolic feasibility experiment passed seven
+additional held-out examples. Browser acceptance also
+passed all four reviewed cases with a fresh imported project.
+
+#### Limitations
+
+- Symbolic synthesis supports a restricted numeric
+  output-bound template, not arbitrary Python repairs.
+- Supplied examples do not establish general correctness.
+- Held-out examples belong to one synthetic repair problem.
+- These timings are not general comparative benchmarks.
+- Repository chat may abstain when evidence is insufficient.
+- Imported source is never executed or automatically modified.
+- Behavioral success is not Docker execution verification
+  or patch approval.
+- Research-scale benchmark evaluation remains pending.
+- Vite configuration and bundle-size warnings remain.
+
 
 <!-- NEUROREPAIR_CURRENT_STATUS_END -->
 

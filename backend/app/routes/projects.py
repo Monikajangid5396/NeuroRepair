@@ -128,15 +128,31 @@ async def forward_project_request(
     transport=None,
 ):
 
+    adaptive_request = endpoint.endswith(
+        "/adaptive-repair"
+    )
+
     analysis_request = endpoint.endswith(
-        ("/analyze", "/localize", "/propose-patch", "/verify-behavior")
+        (
+            "/analyze",
+            "/localize",
+            "/propose-patch",
+            "/verify-behavior",
+            "/adaptive-repair",
+        )
+    )
+
+    request_timeout = (
+        300.0 if adaptive_request
+        else 150.0 if analysis_request
+        else 30.0
     )
 
     try:
 
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(
-                150.0 if analysis_request else 30.0,
+                request_timeout,
                 connect=5.0,
             ),
             trust_env=False,
@@ -206,6 +222,25 @@ async def forward_project_request(
                 409,
                 detail=duplicate,
                 headers={"Cache-Control": "no-store"},
+            )
+
+    if adaptive_request:
+
+        if upstream.status_code == 409:
+
+            raise HTTPException(
+                409,
+                "Adaptive repair is busy or this proposal "
+                "has already been used. A fresh proposal "
+                "may be required.",
+            )
+
+        if upstream.status_code == 422:
+
+            raise HTTPException(
+                422,
+                "Invalid reviewed cases or unsupported "
+                "adaptive repair target.",
             )
 
     if upstream.status_code not in (200, 201):
@@ -417,6 +452,7 @@ async def analyze_project(
 
 
 MAX_REPAIR_REPORT_BODY = 300 * 1024
+MAX_ADAPTIVE_REQUEST_BODY = 32 * 1024
 
 
 async def forward_project_repair(
@@ -430,7 +466,12 @@ async def forward_project_repair(
     if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
         raise HTTPException(404, "Repository not found.")
 
-    if action not in {"localize", "propose-patch", "verify-behavior"}:
+    if action not in {
+        "localize",
+        "propose-patch",
+        "verify-behavior",
+        "adaptive-repair",
+    }:
         raise HTTPException(404, "Unsupported project action.")
 
     content_type = request.headers.get(
@@ -442,10 +483,16 @@ async def forward_project_repair(
 
     body = bytearray()
 
+    body_limit = (
+        MAX_ADAPTIVE_REQUEST_BODY
+        if action == "adaptive-repair"
+        else MAX_REPAIR_REPORT_BODY
+    )
+
     async for chunk in request.stream():
 
-        if len(body) + len(chunk) > MAX_REPAIR_REPORT_BODY:
-            raise HTTPException(413, "Bug report is too large.")
+        if len(body) + len(chunk) > body_limit:
+            raise HTTPException(413, "Repair request is too large.")
 
         body.extend(chunk)
 
@@ -492,4 +539,17 @@ async def verify_project_behavior(
         repository_id,
         request,
         "verify-behavior",
+    )
+
+
+@router.post("/{repository_id}/adaptive-repair")
+async def adaptive_project_repair(
+    repository_id: str,
+    request: Request,
+):
+
+    return await forward_project_repair(
+        repository_id,
+        request,
+        "adaptive-repair",
     )
