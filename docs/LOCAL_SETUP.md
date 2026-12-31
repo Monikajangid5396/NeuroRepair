@@ -288,3 +288,19 @@ proposal for another run.
 Imported project execution remains disabled. Successful
 behavioral checks do not automatically approve or apply
 a patch.
+
+## Numeric Repair Benchmark V2
+
+Activate the NeuroRepair virtual environment.
+Disable cloud inference and use local Ollama.
+
+Validate: `python benchmarks/numeric_repair_v2/validate_dataset.py`
+
+Generate: `python benchmarks/numeric_repair_v2/run_benchmark.py --run-id example-full-01`
+
+Score: `python benchmarks/numeric_repair_v2/score_benchmark.py --run-id example-full-01`
+
+Use unique run identifiers and preserve generated reports.
+The smoke flag runs development examples only.
+Generated run folders are gitignored.
+The supplied resume script is specific to the interrupted V2 run.

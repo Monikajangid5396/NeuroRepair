@@ -269,6 +269,8 @@ def synthesize_project_patch(
                 "Symbolic output-bound candidate passed "
                 "static validation."
             ),
+            normalization_applied=False,
+            normalization_input_sha256=None,
             replacement=validated.replacement,
             diff=validated.diff,
             changed_lines=validated.changed_lines,

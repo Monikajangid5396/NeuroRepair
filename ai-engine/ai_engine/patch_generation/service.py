@@ -1,6 +1,15 @@
 import json
 import hashlib
 
+from ai_engine.sandbox.numeric_normalization import (
+    normalize_numeric_body,
+)
+
+from ai_engine.sandbox.numeric_scope import (
+    compatibility_reason,
+    scoped_prompt,
+)
+
 from dataclasses import dataclass, field
 
 from ai_engine.patch_generation.target_selection import (
@@ -105,15 +114,31 @@ class PatchProposal:
         repr=False,
     )
 
+    normalization_applied: bool = False
+
+    normalization_input_sha256: str | None = None
+
 
 class PatchGenerationService:
 
     def __init__(
         self,
         provider: BaseModelProvider,
+        *,
+        numeric_scope: bool = False,
+        normalize_numeric_calls: bool = False,
     ):
 
         self.provider = provider
+        self.numeric_scope = numeric_scope
+
+        if normalize_numeric_calls and not numeric_scope:
+
+            raise ValueError(
+                "Normalization requires numeric scope."
+            )
+
+        self.normalize_numeric_calls = normalize_numeric_calls
 
     def propose(
         self,
@@ -241,6 +266,27 @@ class PatchGenerationService:
                 reason="Target exceeds patch context limits."
             )
 
+        if self.numeric_scope:
+
+            if target.qualified_name != target.name:
+
+                return PatchProposal(
+                    status="abstained",
+                    reason="Numeric scope requires a top-level target."
+                )
+
+            reason = compatibility_reason(
+                source,
+                target.name,
+            )
+
+            if reason is not None:
+
+                return PatchProposal(
+                    status="abstained",
+                    reason=f"Original numeric scope unsupported: {reason}"
+                )
+
         payload = json.dumps(
             {
                 "bug_title": report.title,
@@ -255,7 +301,8 @@ class PatchGenerationService:
 
         builder = PromptBuilder(
             ContextManager(),
-            PATCH_PROMPT
+            scoped_prompt(PATCH_PROMPT)
+            if self.numeric_scope else PATCH_PROMPT
         )
 
         try:
@@ -298,7 +345,9 @@ class PatchGenerationService:
 
                 retry_builder = PromptBuilder(
                     ContextManager(),
-                    PATCH_FORMAT_RETRY_PROMPT
+                    scoped_prompt(PATCH_FORMAT_RETRY_PROMPT)
+                    if self.numeric_scope
+                    else PATCH_FORMAT_RETRY_PROMPT
                 )
 
                 try:
@@ -351,9 +400,96 @@ class PatchGenerationService:
                 reason=str(error)
             )
 
+        normalization_applied = False
+        normalization_input_sha256 = None
+
+        if self.numeric_scope:
+
+            original_lines = source.splitlines(keepends=True)
+
+            patched_source = (
+                "".join(
+                    original_lines[:patch.body_start_line - 1]
+                )
+                + patch.replacement
+                + "".join(
+                    original_lines[patch.body_end_line:]
+                )
+            )
+
+            reason = compatibility_reason(
+                patched_source,
+                target.name,
+            )
+
+            if (
+                reason is not None
+                and self.normalize_numeric_calls
+            ):
+
+                normalized_body = normalize_numeric_body(
+                    patched_source,
+                    target.name,
+                )
+
+                if normalized_body is not None:
+
+                    try:
+
+                        normalized_patch = validate_patch(
+                            source=source,
+                            relative_path=document.relative_path,
+                            name=target.name,
+                            definition_line=target.definition_line,
+                            column_offset=target.column_offset,
+                            replacement=normalized_body,
+                        )
+
+                    except PatchValidationError:
+
+                        normalized_patch = None
+
+                    if normalized_patch is not None:
+
+                        normalized_source = (
+                            "".join(original_lines[
+                                :normalized_patch.body_start_line - 1
+                            ])
+                            + normalized_patch.replacement
+                            + "".join(original_lines[
+                                normalized_patch.body_end_line:
+                            ])
+                        )
+
+                        normalized_reason = compatibility_reason(
+                            normalized_source,
+                            target.name,
+                        )
+
+                        if normalized_reason is None:
+
+                            normalization_input_sha256 = (
+                                hashlib.sha256(
+                                    patch.replacement.encode("utf-8")
+                                ).hexdigest()
+                            )
+
+                            normalization_applied = True
+                            patch = normalized_patch
+                            reason = None
+
+            if reason is not None:
+
+                return PatchProposal(
+                    status="rejected",
+                    reason=f"Candidate numeric scope unsupported: {reason}"
+                )
+
         return PatchProposal(
             status="proposed",
             reason="Static patch checks passed.",
+            normalization_applied=normalization_applied,
+            normalization_input_sha256=normalization_input_sha256,
             relative_path=document.relative_path,
             source_sha256=document.sha256,
             symbol_id=target.symbol_id,

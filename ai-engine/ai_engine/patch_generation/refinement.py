@@ -6,6 +6,14 @@ No source execution or automatic application.
 """
 
 import hashlib
+
+from ai_engine.sandbox.numeric_normalization import (
+    normalize_numeric_body,
+)
+
+from ai_engine.sandbox.numeric_scope import (
+    compatibility_reason,
+)
 import json
 
 from dataclasses import replace
@@ -122,6 +130,8 @@ def refine_project_patch(
     repository_path,
     proposal,
     feedback,
+    *,
+    normalize_numeric_calls: bool = False,
 ):
 
     try:
@@ -356,9 +366,90 @@ def refine_project_patch(
             replacement=replacement,
         )
 
+        normalization_applied = False
+        normalization_input_sha256 = None
+
+        if normalize_numeric_calls:
+
+            original_lines = source.splitlines(
+                keepends=True
+            )
+
+            patched_source = (
+                "".join(
+                    original_lines[:patch.body_start_line - 1]
+                )
+                + patch.replacement
+                + "".join(
+                    original_lines[patch.body_end_line:]
+                )
+            )
+
+            reason = compatibility_reason(
+                patched_source,
+                target.name,
+            )
+
+            if reason is not None:
+
+                normalized_body = normalize_numeric_body(
+                    patched_source,
+                    target.name,
+                )
+
+                if normalized_body is None:
+
+                    return reject(
+                        "Refined numeric scope unsupported."
+                    )
+
+                normalized_patch = validate_patch(
+                    source=source,
+                    relative_path=document.relative_path,
+                    name=target.name,
+                    definition_line=target.definition_line,
+                    column_offset=target.column_offset,
+                    replacement=normalized_body,
+                )
+
+                normalized_source = (
+                    "".join(original_lines[
+                        :normalized_patch.body_start_line - 1
+                    ])
+                    + normalized_patch.replacement
+                    + "".join(original_lines[
+                        normalized_patch.body_end_line:
+                    ])
+                )
+
+                if compatibility_reason(
+                    normalized_source,
+                    target.name,
+                ) is not None:
+
+                    return reject(
+                        "Refined numeric scope unsupported."
+                    )
+
+                normalization_input_sha256 = (
+                    hashlib.sha256(
+                        patch.replacement.encode("utf-8")
+                    ).hexdigest()
+                )
+
+                patch = normalized_patch
+                normalization_applied = True
+
         refined = replace(
             proposal,
-            reason="Refined candidate passed static validation.",
+            reason=(
+                "Refined candidate statically validated "
+                "after numeric normalization."
+                if normalization_applied
+                else "Refined candidate passed static validation."
+            ),
+            normalization_applied=normalization_applied,
+            normalization_input_sha256=normalization_input_sha256,
             replacement=patch.replacement,
             diff=patch.diff,
             changed_lines=patch.changed_lines,

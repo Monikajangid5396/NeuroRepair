@@ -501,3 +501,49 @@ Docker execution verification, automatic patch application,
 or authorization to apply a patch.
 
 Earlier validation sections retain historical results.
+
+## Numeric Repair Benchmark V2
+
+Optional scope-aware generation, symbolic normalization
+and normalized adaptive refinement are implemented.
+
+Benchmark: 30 synthetic tasks, 240 numeric examples,
+five configurations and 150 strategy evaluations.
+
+Model: qwen2.5:7b-instruct-q4_K_M
+
+| Strategy | Held-out repairs | Success rate | Model requests |
+|---|---:|---:|---:|
+| general | 14/24 | 58.33% | 29 |
+| scope_aware | 10/24 | 41.67% | 26 |
+| normalized | 15/24 | 62.50% | 26 |
+| adaptive_neural | 16/24 | 66.67% | 30 |
+| full_neuro_symbolic | 16/24 | 66.67% | 29 |
+
+Normalization recovered five additional repairs using
+paired responses without additional model requests.
+
+Full neuro-symbolic repair achieved 16/24 held-out
+successes, equal to adaptive neural repair.
+
+Limitations: one search-query infrastructure failure,
+two full-hybrid visible-only repairs, synthetic data,
+restricted AST verification and resumed execution.
+
+No arbitrary source execution or automatic patch application.
+These results do not establish real-world repair accuracy.
+Optional normalization is not yet enabled in the existing UI.
+
+### Frozen experiment fingerprints
+
+Dataset: neurorepair-numeric-v2
+
+Input SHA256: `2d96db850dce2225c7173c855373dc02164eade8639c3d14d8e728b67b5b62e0`
+
+Oracle SHA256: `084c42cc9f43141dd9c03a8cae46335b364936bca868d27c03503c4dd200791e`
+
+Generation SHA256: `a81c425109357d59075a7ae2af686f3e1ed30596fda8cecda9e5b8f105355a89`
+
+Held-out oracles are excluded from model prompts.
+Public synthetic oracles provide logical isolation, not confidentiality.
+Logical model requests include shared and replayed responses.

@@ -541,3 +541,35 @@ metadata validation and client regression testing.
 Imported projects remain local and analysis-only. Duplicate handling
 does not execute source code, overwrite existing projects or
 automatically merge historical records.
+
+## Numeric Repair Benchmark V2
+
+Optional scope-aware generation, symbolic normalization
+and normalized adaptive refinement are implemented.
+
+Benchmark: 30 synthetic tasks, 240 numeric examples,
+five configurations and 150 strategy evaluations.
+
+Model: qwen2.5:7b-instruct-q4_K_M
+
+| Strategy | Held-out repairs | Success rate | Model requests |
+|---|---:|---:|---:|
+| general | 14/24 | 58.33% | 29 |
+| scope_aware | 10/24 | 41.67% | 26 |
+| normalized | 15/24 | 62.50% | 26 |
+| adaptive_neural | 16/24 | 66.67% | 30 |
+| full_neuro_symbolic | 16/24 | 66.67% | 29 |
+
+Normalization recovered five additional repairs using
+paired responses without additional model requests.
+
+Full neuro-symbolic repair achieved 16/24 held-out
+successes, equal to adaptive neural repair.
+
+Limitations: one search-query infrastructure failure,
+two full-hybrid visible-only repairs, synthetic data,
+restricted AST verification and resumed execution.
+
+No arbitrary source execution or automatic patch application.
+These results do not establish real-world repair accuracy.
+Optional normalization is not yet enabled in the existing UI.
