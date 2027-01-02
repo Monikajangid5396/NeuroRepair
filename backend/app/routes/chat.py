@@ -1,3 +1,4 @@
+from app.core.config import cloud_enabled
 
 import json
 from uuid import UUID
@@ -146,7 +147,7 @@ def require_cloud_permission(
     ),
 ):
 
-    if os.getenv("NEUROREPAIR_ENABLE_CLOUD") != "1":
+    if not cloud_enabled():
 
         raise HTTPException(
             status_code=503,

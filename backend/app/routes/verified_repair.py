@@ -1,3 +1,6 @@
+from app.core.config import execution_enabled
+from app.core.config import AI_ENGINE_URL
+from app.core.config import get_lab_token
 import os
 
 from typing import Literal
@@ -171,9 +174,7 @@ async def request_verified_repair(
     transport=None,
 ):
 
-    if os.getenv(
-        "NEUROREPAIR_ENABLE_EXECUTION"
-    ) != "1":
+    if not execution_enabled():
 
         raise HTTPException(
             503,
@@ -187,7 +188,7 @@ async def request_verified_repair(
             "Explicit verification consent is required.",
         )
 
-    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+    token = get_lab_token()
 
     if not token:
 
@@ -208,7 +209,7 @@ async def request_verified_repair(
         ) as client:
 
             response = await client.post(
-                "http://127.0.0.1:8001"
+                f"{AI_ENGINE_URL}"
                 "/api/repository/repair",
                 headers={
                     "X-NeuroRepair-Lab-Token": token,

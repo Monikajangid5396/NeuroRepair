@@ -196,7 +196,9 @@ async function startServer() {
             Accept: req.get('accept') || 'application/json',
             ...(
               endpoint === '/api/projects' ||
-              endpoint.startsWith('/api/projects/')
+              endpoint.startsWith('/api/projects/') ||
+              endpoint === '/api/repository' ||
+              endpoint.startsWith('/api/repository/')
                 ? {
                     'X-NeuroRepair-Lab-Token':
                       process.env.NEUROREPAIR_LAB_TOKEN || '',
@@ -216,6 +218,18 @@ async function startServer() {
       );
 
       res.status(upstream.status);
+
+      const requestId = upstream.headers.get(
+        'X-NeuroRepair-Request-Id'
+      );
+
+      if (requestId && /^[0-9a-f]{32}$/.test(requestId)) {
+        res.setHeader(
+          'X-NeuroRepair-Request-Id',
+          requestId
+        );
+      }
+
 
       res.setHeader(
         'Content-Type',
@@ -379,6 +393,38 @@ async function startServer() {
     '/neurorepair-local-api/api/projects',
     (req, res) =>
       forwardLocalRequest(req, res, '/api/projects')
+  );
+
+  app.get(
+    '/neurorepair-local-api/api/projects/:repositoryId/activity',
+    (req, res) => {
+
+      const id = req.params.repositoryId;
+
+      if (typeof id !== 'string' ||
+          !/^[0-9a-f]{32}$/.test(id)) {
+        res.status(404).json({
+          detail: 'Repository not found.',
+        });
+        return;
+      }
+
+      const limit = req.query.limit ?? '20';
+
+      if (typeof limit !== 'string' ||
+          !/^[1-9][0-9]{0,2}$/.test(limit) ||
+          Number(limit) > 100) {
+        res.status(422).json({
+          detail: 'Invalid activity limit.',
+        });
+        return;
+      }
+
+      return forwardLocalRequest(
+        req, res,
+        `/api/projects/${id}/activity?limit=${limit}`
+      );
+    }
   );
 
   app.get(

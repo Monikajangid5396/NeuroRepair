@@ -674,3 +674,18 @@ To independently recalculate the exported evaluation metrics:
 
 NeuroRepair is an evaluated research prototype rather than a
 fully autonomous production-grade software repair system.
+
+## Backend Integration and Security
+
+The FastAPI backend provides authenticated local API
+integration, validated AI reasoning metadata, project
+storage, and bounded repair activity tracking.
+
+- 180 passing backend automated tests.
+- Local proxy security and request ID forwarding.
+- Verified project persistence and deletion.
+- Session-based repair activity history.
+- Automated full-stack CI configuration.
+
+See the [backend documentation](backend/README.md)
+for setup, API details and security limitations.

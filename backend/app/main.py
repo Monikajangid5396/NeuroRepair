@@ -1,6 +1,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from app.core.proxy_auth import LocalProxyAuthMiddleware
 
 from app.routes.chat import router as chat_router
 from app.routes.repositories import router as repositories_router
@@ -10,6 +11,8 @@ app = FastAPI(
     description="AI-powered Bug Repair and Engineering Assistant",
     version="1.0.0"
 )
+
+app.add_middleware(LocalProxyAuthMiddleware)
 
 # CORS Configuration
 app.add_middleware(
