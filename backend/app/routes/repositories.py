@@ -1,3 +1,6 @@
+from app.core.config import get_lab_token
+from app.schemas.reasoning import ReasoningAuditEnvelope
+
 import os
 
 import httpx
@@ -16,7 +19,7 @@ router = APIRouter(
     tags=["Repository Intelligence"],
 )
 
-AI_ENGINE_URL = "http://127.0.0.1:8001"
+from app.core.config import AI_ENGINE_URL
 
 
 class RepositoryQuestion(BaseModel):
@@ -55,7 +58,7 @@ class AnalysisMetrics(BaseModel):
     total_time: float
 
 
-class RepositoryAnalysisResult(BaseModel):
+class RepositoryAnalysisResult(ReasoningAuditEnvelope):
 
     answer: str
     evidence: list[EvidenceReference]
@@ -71,7 +74,7 @@ async def analyze_configured_repository(
     transport=None,
 ) -> RepositoryAnalysisResult:
 
-    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+    token = get_lab_token()
 
     if not token:
 

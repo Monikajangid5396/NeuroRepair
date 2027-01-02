@@ -1,3 +1,4 @@
+from app.core.config import get_lab_token
 import json
 import os
 from uuid import UUID
@@ -25,7 +26,7 @@ async def stream_memory_chat(
             422,
         )
 
-    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+    token = get_lab_token()
 
     if not token:
         raise AIEngineError(

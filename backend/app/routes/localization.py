@@ -1,3 +1,6 @@
+from app.core.config import get_lab_token
+from app.schemas.reasoning import ReasoningAuditEnvelope
+
 import os
 from typing import Literal
 
@@ -12,7 +15,7 @@ router = APIRouter(
     tags=["Bug Localization"],
 )
 
-ENGINE_URL = "http://127.0.0.1:8001"
+from app.core.config import AI_ENGINE_URL as ENGINE_URL
 
 
 class LocalizationRequest(BaseModel):
@@ -63,7 +66,7 @@ class FunctionCandidate(FileCandidate):
     end_line: int
 
 
-class Explanation(BaseModel):
+class Explanation(ReasoningAuditEnvelope):
 
     answer: str
     evidence: list[dict]
@@ -90,7 +93,7 @@ async def request_localization(
     report: LocalizationRequest,
 ) -> LocalizationResult:
 
-    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+    token = get_lab_token()
 
     if not token:
         raise HTTPException(

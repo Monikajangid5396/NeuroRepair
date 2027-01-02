@@ -573,6 +573,9 @@ def main():
             "NEUROREPAIR_LAB_TOKEN":
                 secrets.token_urlsafe(32),
 
+            "NEUROREPAIR_REQUIRE_LOCAL_PROXY":
+                "1",
+
             "NEUROREPAIR_ENABLE_EXECUTION":
                 "1" if args.enable_execution else "0",
 

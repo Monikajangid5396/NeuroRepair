@@ -1,7 +1,7 @@
 import httpx
 
 
-AI_ENGINE_URL = "http://127.0.0.1:8001"
+from app.core.config import AI_ENGINE_URL
 
 MAX_MESSAGE_LENGTH = 3000
 

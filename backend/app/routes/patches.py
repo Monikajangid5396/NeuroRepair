@@ -1,3 +1,5 @@
+from app.core.config import AI_ENGINE_URL
+from app.core.config import get_lab_token
 import os
 
 from typing import Literal
@@ -108,7 +110,7 @@ async def request_patch(
     transport=None,
 ):
 
-    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+    token = get_lab_token()
 
     if not token:
 
@@ -129,7 +131,7 @@ async def request_patch(
         ) as client:
 
             response = await client.post(
-                "http://127.0.0.1:8001"
+                f"{AI_ENGINE_URL}"
                 "/api/repository/propose-patch",
                 headers={
                     "X-NeuroRepair-Lab-Token": token,

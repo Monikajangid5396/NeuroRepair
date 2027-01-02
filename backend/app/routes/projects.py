@@ -1,3 +1,13 @@
+import asyncio
+
+from fastapi import Query
+
+from app.services.repair_activity import (
+    ActivityLimitError,
+    repair_activity_store,
+)
+
+from app.core.config import get_lab_token
 import hmac
 import os
 import re
@@ -12,13 +22,13 @@ router = APIRouter(
     tags=["Local Projects"],
 )
 
-ENGINE_URL = "http://127.0.0.1:8001"
+from app.core.config import AI_ENGINE_URL as ENGINE_URL
 MAX_UPLOAD_BODY = 3 * 1024 * 1024
 
 
 def authorize_proxy(request: Request) -> str:
 
-    token = os.getenv("NEUROREPAIR_LAB_TOKEN")
+    token = get_lab_token()
 
     if not token:
         raise HTTPException(503, "Project service unavailable.")
@@ -496,12 +506,54 @@ async def forward_project_repair(
 
         body.extend(chunk)
 
-    return await forward_project_request(
-        "POST",
-        f"/api/repository/projects/{repository_id}/{action}",
-        token,
-        bytes(body),
+    try:
+        request_id = repair_activity_store.start(
+            repository_id, action
+        )
+    except ActivityLimitError:
+        raise HTTPException(
+            429, "Repair activity capacity exhausted."
+        ) from None
+
+    try:
+        result = await forward_project_request(
+            "POST",
+            f"/api/repository/projects/{repository_id}/{action}",
+            token,
+            bytes(body),
+        )
+
+    except asyncio.CancelledError:
+        repair_activity_store.finish(
+            request_id, "cancelled"
+        )
+        raise
+
+    except HTTPException as exc:
+        repair_activity_store.finish(
+            request_id, "failed", exc.status_code
+        )
+        exc.headers = {
+            **(exc.headers or {}),
+            "X-NeuroRepair-Request-Id": request_id,
+        }
+        raise
+
+    except Exception:
+        repair_activity_store.finish(
+            request_id, "failed", 500
+        )
+        raise
+
+    repair_activity_store.finish(
+        request_id, "completed", result.status_code
     )
+
+    result.headers[
+        "X-NeuroRepair-Request-Id"
+    ] = request_id
+
+    return result
 
 
 @router.post("/{repository_id}/localize")
@@ -553,3 +605,23 @@ async def adaptive_project_repair(
         request,
         "adaptive-repair",
     )
+
+
+@router.get("/{repository_id}/activity")
+async def project_activity(
+    repository_id: str,
+    request: Request,
+    limit: int = Query(20, ge=1, le=100),
+):
+    authorize_proxy(request)
+
+    if not re.fullmatch(r"[0-9a-f]{32}", repository_id):
+        raise HTTPException(404, "Repository not found.")
+
+    return {
+        "repository_id": repository_id,
+        "storage_mode": "session",
+        "activity": repair_activity_store.list_project(
+            repository_id, limit=limit
+        ),
+    }
