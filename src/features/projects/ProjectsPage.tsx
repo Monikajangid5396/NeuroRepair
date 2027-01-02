@@ -1,3 +1,5 @@
+import { ProjectRegistryPanel } from '../repositories/ProjectRegistryPanel';
+
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -21,6 +23,55 @@ import { MOCK_ARTIFACTS } from '../../mocks/mockAdapter';
 import type { ProjectItem } from '../../types/domain';
 
 export function ProjectsPage() {
+  const [view, setView] = useState<'live' | 'workspace'>('live');
+
+  const activeRole = useUiStore((s) => s.activeRole);
+  const canRepair = hasPermission(activeRole, 'repair:create');
+
+  return (
+    <div className="space-y-6">
+      <div
+        className="flex flex-wrap gap-2"
+        role="group"
+        aria-label="Project data source"
+      >
+        <Button
+          variant={view === 'live' ? 'primary' : 'secondary'}
+          onClick={() => setView('live')}
+        >
+          Registered repositories
+        </Button>
+
+        <Button
+          variant={view === 'workspace' ? 'primary' : 'secondary'}
+          onClick={() => setView('workspace')}
+        >
+          Local workspace records
+        </Button>
+      </div>
+
+      {view === 'live' ? (
+        <>
+          <PageHeader
+            title="Projects"
+            description="Import Python projects and analyze them using the local NeuroRepair AI engine."
+          />
+          <ProjectRegistryPanel enableRepair={canRepair} />
+        </>
+      ) : (
+        <>
+          <p className="rounded-lg border border-[var(--nr-border)] p-3 text-sm">
+            Workspace records and sample artifacts are separate
+            from registered AI engine repositories.
+          </p>
+          <WorkspaceProjectsPage />
+        </>
+      )}
+    </div>
+  );
+}
+
+function WorkspaceProjectsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const projects = useWorkspaceStore((s) => s.projects);
   const addProject = useWorkspaceStore((s) => s.addProject);

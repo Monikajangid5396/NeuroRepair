@@ -310,7 +310,7 @@ export function BehavioralVerificationPanel({
               <input
                 value={row.args}
                 disabled={adaptiveUsed || loading}
-                placeholder="200, 20"
+                placeholder="5, 3"
                 onChange={event =>
                   changeRow(index, 'args', event.target.value)
                 }
@@ -326,7 +326,7 @@ export function BehavioralVerificationPanel({
               <input
                 value={row.expected}
                 disabled={adaptiveUsed || loading}
-                placeholder="160"
+                placeholder="8"
                 onChange={event =>
                   changeRow(index, 'expected', event.target.value)
                 }
@@ -409,6 +409,64 @@ export function BehavioralVerificationPanel({
           </p>
 
           <p className="text-sm">{result.reason}</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {[
+              {
+                label: 'Original implementation',
+                cases: result.baseline,
+              },
+              {
+                label: 'Proposed implementation',
+                cases: result.patched,
+              },
+            ].map(({ label, cases }) => {
+              const total = submittedCases.length;
+              const passed = cases.filter(item => item.passed).length;
+              const complete = total > 0 && cases.length === total;
+
+              const percentage = complete
+                ? Math.round((passed / total) * 100)
+                : null;
+
+              return (
+                <div key={label}
+                  className="rounded-xl border border-[var(--nr-border)] p-4 space-y-2">
+                  <p className="text-xs text-[var(--nr-fg-muted)]">
+                    {label}
+                  </p>
+
+                  <p className="text-2xl font-semibold tabular-nums">
+                    {percentage === null
+                      ? 'Incomplete'
+                      : `${percentage}%`}
+                  </p>
+
+                  <p className="text-xs">
+                    {passed} passed · {cases.length} of {total} cases reported
+                  </p>
+
+                  {percentage !== null && (
+                    <div
+                      role="progressbar"
+                      aria-label={label}
+                      aria-valuenow={percentage}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="h-2 rounded-full bg-[var(--nr-border)] overflow-hidden"
+                    >
+                      <div
+                        className={percentage === 100
+                          ? 'h-full bg-green-500'
+                          : 'h-full bg-amber-500'}
+                        style={{ width: `${percentage}%` }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
 
           {result.baseline.length > 0 && (
             <div className="overflow-x-auto">

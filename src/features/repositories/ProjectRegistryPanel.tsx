@@ -1,6 +1,7 @@
+import { ConfiguredBugLocalization } from '../bug-repair/ConfiguredBugLocalization';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { FolderOpen, FileCode, RefreshCw } from 'lucide-react';
+import { FolderOpen, FileCode, RefreshCw, UploadCloud } from 'lucide-react';
 
 import {
   selectProjectFolder,
@@ -25,7 +26,15 @@ import type {
   ProjectStorageMode,
 } from '../../services/projectApi';
 
-export function ProjectRegistryPanel() {
+export function ProjectRegistryPanel({
+  enableRepair = false,
+}: {
+  enableRepair?: boolean;
+} = {}) {
+
+  const [repairProjectId, setRepairProjectId] =
+    useState<string | null>(null);
+
 
   const [storageMode, setStorageMode] =
     useState<ProjectStorageMode | null>(null);
@@ -96,6 +105,32 @@ export function ProjectRegistryPanel() {
       setError(err instanceof Error ? err.message : 'Unable to list projects.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  function chooseArchive(files: File[]) {
+
+    if (busy || storageMode === null || files.length === 0) return;
+
+    setSelection(null);
+    setArchiveSelection(null);
+    setDuplicateProjects([]);
+    setError('');
+    setNotice('');
+
+    try {
+      if (files.length !== 1) {
+        throw new Error('Select exactly one ZIP archive.');
+      }
+
+      setArchiveSelection(selectProjectArchive(files[0]));
+
+    } catch (error) {
+      setError(
+        error instanceof Error
+          ? error.message
+          : 'Invalid ZIP file.'
+      );
     }
   }
 
@@ -208,6 +243,10 @@ export function ProjectRegistryPanel() {
     try {
 
       await deleteProject(project.repository_id);
+
+      if (repairProjectId === project.repository_id) {
+        setRepairProjectId(null);
+      }
 
       setDuplicateProjects([]);
 
@@ -322,69 +361,102 @@ export function ProjectRegistryPanel() {
 
       </div>
 
-      <label className="block text-sm font-medium space-y-2">
-        <span className="flex items-center gap-2">
-          <FolderOpen className="w-4 h-4"/>
-          Select a local folder
-        </span>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
 
-        <input
-          type="file"
-          multiple
-          disabled={busy || storageMode === null}
-          ref={element => {
-            element?.setAttribute('webkitdirectory', '');
+        <label className="flex flex-col gap-3 rounded-xl border border-[var(--nr-border)] p-5">
+
+          <FolderOpen className="w-7 h-7 text-blue-500" />
+
+          <span className="font-semibold">
+            Select a local folder
+          </span>
+
+          <span className="text-xs text-[var(--nr-fg-muted)]">
+            Up to 128 eligible Python files and 2 MiB of source.
+          </span>
+
+          <input
+            type="file"
+            multiple
+            disabled={busy || storageMode === null}
+            ref={element => {
+              element?.setAttribute('webkitdirectory', '');
+            }}
+            className="mt-auto block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-white disabled:opacity-50"
+            onChange={event => {
+              const files = Array.from(event.target.files ?? []);
+              event.target.value = '';
+
+              if (!files.length || busy || storageMode === null) return;
+
+              setSelection(null);
+              setArchiveSelection(null);
+              setDuplicateProjects([]);
+              setError('');
+              setNotice('');
+
+              try {
+                setSelection(selectProjectFolder(files));
+              } catch (error) {
+                setError(
+                  error instanceof Error
+                    ? error.message
+                    : 'Invalid folder.'
+                );
+              }
+            }}
+          />
+
+        </label>
+
+        <div
+          className="flex flex-col gap-3 rounded-xl border-2 border-dashed border-[var(--nr-border)] p-5 hover:border-blue-500 transition-colors"
+          onDragOver={event => {
+            event.preventDefault();
+            event.dataTransfer.dropEffect =
+              busy || storageMode === null ? 'none' : 'copy';
           }}
-          className="block w-full text-sm"
-          onChange={event => {
-            setSelection(null);
-            setArchiveSelection(null);
-            setDuplicateProjects([]);
-            setError('');
-
-            const files = Array.from(event.target.files ?? []);
-            event.target.value = '';
-
-            try {
-              setSelection(selectProjectFolder(files));
-            } catch (err) {
-              setError(err instanceof Error ? err.message : 'Invalid folder.');
-            }
+          onDrop={event => {
+            event.preventDefault();
+            chooseArchive(Array.from(event.dataTransfer.files));
           }}
-        />
-      </label>
+        >
 
-      <label className="block text-sm font-medium space-y-2">
-        <span>Import ZIP project</span>
+          <UploadCloud className="w-7 h-7 text-blue-500" />
 
-        <input
-          type="file"
-          accept=".zip"
-          disabled={busy || storageMode === null}
-          className="block w-full text-sm"
-          onChange={event => {
-            const file = event.target.files?.[0];
-            event.target.value = '';
+          <label className="flex flex-col gap-3 flex-1">
 
-            setSelection(null);
-            setArchiveSelection(null);
-            setDuplicateProjects([]);
-            setError('');
+            <span className="font-semibold">
+              Import ZIP project
+            </span>
 
-            if (!file) return;
+            <span className="text-xs text-[var(--nr-fg-muted)]">
+              Drag and drop one ZIP archive, or choose a file.
+              Maximum 2 MiB.
+            </span>
 
-            try {
-              setArchiveSelection(selectProjectArchive(file));
-            } catch (error) {
-              setError(
-                error instanceof Error
-                  ? error.message
-                  : 'Invalid ZIP file.'
-              );
-            }
-          }}
-        />
-      </label>
+            <input
+              type="file"
+              accept=".zip"
+              disabled={busy || storageMode === null}
+              className="mt-auto block w-full text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-blue-600 file:px-3 file:py-2 file:text-white disabled:opacity-50"
+              onChange={event => {
+                const files = Array.from(event.target.files ?? []);
+                event.target.value = '';
+                chooseArchive(files);
+              }}
+            />
+
+          </label>
+
+        </div>
+
+      </div>
+
+      <p className="text-xs text-[var(--nr-fg-muted)]">
+        Review source files for secrets before confirming import.
+        No files are uploaded by selection alone.
+      </p>
 
       {archiveSelection && (
         <div className="rounded-lg border border-[var(--nr-border)] p-3 space-y-3">
@@ -542,7 +614,7 @@ export function ProjectRegistryPanel() {
                   {projectDisplayName(project, projects)}
                 </p>
                 <p className="text-xs text-[var(--nr-fg-muted)]">
-                  {project.file_count} files · {project.source_bytes} bytes · Analysis-only
+                  {project.file_count} {project.file_count === 1 ? 'file' : 'files'} · {project.source_bytes} bytes · Analysis-only
                 </p>
               </div>
 
@@ -698,6 +770,38 @@ export function ProjectRegistryPanel() {
             >
               Open Repository Chat
             </Link>
+
+            {enableRepair && (
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  disabled={busy}
+                  aria-expanded={
+                    repairProjectId === project.repository_id
+                  }
+                  onClick={() =>
+                    setRepairProjectId(previous =>
+                      previous === project.repository_id
+                        ? null
+                        : project.repository_id
+                    )
+                  }
+                  className="w-full rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+                >
+                  {repairProjectId === project.repository_id
+                    ? 'Close repair workspace'
+                    : 'Locate and repair bug'}
+                </button>
+
+                {repairProjectId === project.repository_id && (
+                  <ConfiguredBugLocalization
+                    key={project.repository_id}
+                    repositoryId={project.repository_id}
+                    repositoryName={project.name}
+                  />
+                )}
+              </div>
+            )}
 
             <p className="text-xs text-[var(--nr-fg-muted)]">
               Local analysis only. Imported source is not executed.
