@@ -573,3 +573,104 @@ restricted AST verification and resumed execution.
 No arbitrary source execution or automatic patch application.
 These results do not establish real-world repair accuracy.
 Optional normalization is not yet enabled in the existing UI.
+
+## AI/ML Research and Experimental Evaluation
+
+NeuroRepair incorporates a resource-efficient neuro-symbolic
+AI engine designed for repository-level bug localization,
+evidence-grounded diagnosis, constrained patch generation,
+and bounded behavioral verification.
+
+### AI/ML capabilities
+
+- AST-based source analysis and function localization.
+- Robust, bounded repository source admission.
+- Lexical and symbolic reciprocal rank fusion.
+- Hierarchical file-to-function localization.
+- Static test-guided evidence extraction.
+- Verified source context construction.
+- Constrained local LLM reranking.
+- Symbolic numeric expression normalization.
+- Failure-guided adaptive patch refinement.
+- Candidate identity and source integrity validation.
+- Restricted numeric behavioral verification.
+
+Experimental localization configurations are available in
+the research engine and benchmark harness.
+
+### AI/ML technology stack
+
+| Component | Technology |
+|---|---|
+| AI engine | Python 3.12 |
+| Local language model | Qwen 2.5 7B Instruct Q4_K_M |
+| Model serving | Ollama |
+| Symbolic analysis | Python AST |
+| Ranking | Lexical retrieval and reciprocal rank fusion |
+| API layer | FastAPI |
+| Testing | unittest and pytest |
+| Experimental isolation | Docker |
+| Validated GPU | NVIDIA RTX 4060 8 GB |
+
+### Research evaluation
+
+| Metric | Result |
+|---|---:|
+| AI engine regression tests passed | 797 |
+| Backend regression tests passed | 94 |
+| Synthetic repair benchmark tasks | 42 |
+| Numeric test examples | 312 |
+| Real-world BugsInPy tasks | 50 |
+| Python projects evaluated | 10 |
+| Independent holdout tasks | 30 |
+| Real-world strategy evaluations | 550 |
+| Real-world LLM model requests | 85 |
+
+### Independent holdout localization results
+
+| Configuration | File Top-1 | File Top-5 | File MRR@10 | Function MRR@10 |
+|---|---:|---:|---:|---:|
+| Original NeuroRepair | 16.67% | 20.00% | 0.1778 | 0.0000 |
+| Lexical baseline | 70.00% | 96.67% | 0.8115 | N/A |
+| Robust NeuroRepair | 50.00% | 76.67% | 0.6111 | 0.0111 |
+| Hybrid RRF | 70.00% | 96.67% | 0.8278 | N/A |
+| Test-Guided Lexical | 73.33% | 96.67% | 0.8444 | N/A |
+| Test-Guided Robust | 66.67% | 73.33% | 0.6889 | 0.1040 |
+| Proposed Test-Guided Hybrid | 73.33% | 93.33% | 0.8389 | 0.1023 |
+| LLM File Reranking | 60.00% | 93.33% | 0.7400 | N/A |
+| LLM Function Reranking | 73.33% | 93.33% | 0.8389 | 0.0995 |
+
+All 30 eligible holdout tasks, including analysis failures,
+are retained in the evaluation denominators.
+
+The proposed hybrid pipeline improves file-level Top-1
+localization from 16.67% to 73.33% relative to the original
+NeuroRepair engine. Strong test-guided lexical retrieval
+remains competitive and achieves a slightly higher file MRR.
+
+### Reproducible research artifacts
+
+- [Independent holdout evaluation](benchmarks/realworld_localization_holdout/README.md)
+- [Frozen research protocol](benchmarks/realworld_localization_holdout/protocol.json)
+- [Development evaluation results](benchmarks/realworld_localization_holdout/results/development_summary.json)
+- [Holdout evaluation results](benchmarks/realworld_localization_holdout/results/holdout_summary.json)
+- [Statistical reproduction script](benchmarks/realworld_localization_holdout/analyze_results.py)
+
+To independently recalculate the exported evaluation metrics:
+
+    python3 benchmarks/realworld_localization_holdout/analyze_results.py
+
+### Research limitations
+
+- Function-level localization remains an open challenge.
+- Large repositories can exceed symbolic analysis budgets.
+- Local LLM reranking does not consistently improve retrieval.
+- Real-world localization results do not establish successful
+  real-world patch repair.
+- Experimental benchmark capabilities are not necessarily
+  exposed through every application interface.
+- Localization experiments do not execute arbitrary
+  third-party source code.
+
+NeuroRepair is an evaluated research prototype rather than a
+fully autonomous production-grade software repair system.
