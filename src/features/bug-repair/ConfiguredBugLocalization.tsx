@@ -250,7 +250,7 @@ export function ConfiguredBugLocalization({
               <div className="flex flex-wrap justify-between gap-2">
 
                 <span className="font-mono text-sm">
-                  {file.relative_path}
+                  Rank {index + 1} · {file.relative_path}
                 </span>
 
                 <span className="text-sm">
@@ -285,7 +285,7 @@ export function ConfiguredBugLocalization({
             >
 
               <div className="font-medium font-mono">
-                {fn.qualified_name}
+                Rank {index + 1} · {fn.qualified_name}
               </div>
 
               <div className="text-sm">
@@ -326,13 +326,83 @@ export function ConfiguredBugLocalization({
                 Retrieved evidence
               </h4>
 
-              <pre className="overflow-auto rounded-lg border border-[var(--nr-border)] p-3 text-xs whitespace-pre-wrap">
-                {JSON.stringify(
-                  result.explanation.evidence,
-                  null,
-                  2,
+              <div className="grid gap-3">
+                {result.explanation.evidence.length === 0 && (
+                  <p className="text-sm text-[var(--nr-fg-muted)]">
+                    No source evidence returned.
+                  </p>
                 )}
-              </pre>
+
+                {result.explanation.evidence.map((item, index) => {
+                  const id = String(item?.evidence_id ?? '');
+                  const path = String(item?.relative_path ?? '');
+                  const first = item?.start_line;
+                  const last = item?.end_line;
+
+                  const valid =
+                    /^E[0-9]+$/.test(id) &&
+                    typeof item?.relative_path === 'string' &&
+                    path.length > 0 &&
+                    typeof first === 'number' &&
+                    typeof last === 'number' &&
+                    Number.isInteger(first) &&
+                    Number.isInteger(last) &&
+                    first > 0 &&
+                    last >= first;
+
+                  if (!valid) {
+                    return (
+                      <p key={index} role="alert"
+                        className="text-sm text-amber-600">
+                        Invalid evidence metadata.
+                      </p>
+                    );
+                  }
+
+                  const cited =
+                    result.explanation?.cited_evidence_ids.includes(id);
+
+                  return (
+                    <article
+                      key={`${id}-${index}`}
+                      className="rounded-xl border border-[var(--nr-border)] p-4 space-y-3"
+                    >
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <span className="font-semibold text-blue-500">
+                          Evidence {id}
+                        </span>
+
+                        <span className="text-xs">
+                          {cited ? 'Cited in diagnosis' : 'Retrieved only'}
+                        </span>
+                      </div>
+
+                      <p className="font-mono text-sm break-all">
+                        {path}
+                      </p>
+
+                      <p className="text-xs">
+                        Lines {first}–{last}
+                      </p>
+
+                      <p className="text-xs text-[var(--nr-fg-muted)]">
+                        Retrieval reason: {typeof item.reason === 'string'
+                          ? item.reason
+                          : 'Not supplied'}
+                      </p>
+                    </article>
+                  );
+                })}
+              </div>
+
+              <details className="text-xs">
+                <summary className="cursor-pointer">
+                  Inspect raw evidence response
+                </summary>
+                <pre className="mt-2 overflow-auto whitespace-pre-wrap">
+                  {JSON.stringify(result.explanation.evidence, null, 2)}
+                </pre>
+              </details>
 
               <p className="text-xs text-[var(--nr-fg-muted)]">
                 Cited evidence: {

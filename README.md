@@ -689,3 +689,47 @@ storage, and bounded repair activity tracking.
 
 See the [backend documentation](backend/README.md)
 for setup, API details and security limitations.
+
+## Real Frontend API Integration
+
+The frontend supports registered Python repository workflows
+using the local NeuroRepair backend and AI engine.
+
+### Implemented capabilities
+
+- Local Python folder and ZIP project registration.
+- ZIP drag-and-drop selection with explicit import confirmation.
+- Registered project management and source inventory.
+- Repository-specific bug localization.
+- Ranked suspicious files and functions.
+- Structured source evidence and diagnosis citations.
+- Proposed patch generation and unified diff visualization.
+- Restricted numeric behavioral verification.
+- Dynamic baseline and candidate verification metrics.
+- Explicit analysis-only and execution safety indicators.
+
+### Frontend validation
+
+- 173 automated frontend tests passed.
+- TypeScript validation passed.
+- Production build passed.
+- Live local Qwen repair workflow verified on a numeric test project.
+- Baseline: 1 of 4 supplied cases passed.
+- Candidate: 4 of 4 supplied cases passed.
+
+These behavioral results apply only to the supplied test cases.
+They do not establish general patch correctness.
+
+Imported source execution remains disabled.
+Candidate patches are not automatically applied.
+
+### Running the application
+
+Start local Ollama with the configured Qwen model and activate
+the project Python and Node environments.
+
+Run `python scripts/run_local_demo.py` from the repository root.
+
+- Frontend: http://localhost:3000
+- Backend documentation: http://127.0.0.1:8000/docs
+- AI engine documentation: http://127.0.0.1:8001/docs

@@ -249,8 +249,13 @@ export function PatchProposalPanel({
 
               <div className="rounded-lg bg-amber-500/10 p-3 text-sm text-amber-600">
 
-                Static validation passed. Execution verification
-                is pending. This patch has not been applied.
+                {result.syntax_valid
+                  ? 'Static syntax validation passed. '
+                  : 'Static syntax validation did not pass. '}
+                {repositoryId
+                  ? 'Imported source execution is disabled. '
+                  : 'Execution verification is pending. '}
+                This patch has not been applied.
 
               </div>
 
